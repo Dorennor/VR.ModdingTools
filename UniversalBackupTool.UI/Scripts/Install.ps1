@@ -1,5 +1,5 @@
 ﻿<#
-    Installs Vortex Backup Tool into D:\Programs\Vortex Backup Tool and creates a desktop shortcut.
+    Installs Universal Backup Tool into D:\Programs\Universal Backup Tool and creates a desktop shortcut.
 
     - The .exe to install, in this order: -SourceExe; else a published portable .exe: the one next to this script's
       folder when the script runs from the publish output (bin\Publish\Portable\Scripts\Install.bat, copied there by
@@ -11,8 +11,10 @@
       folder and from the copies in bin\...\Scripts.
     - Only the .exe is copied/replaced. Data next to it (settings.json, profiles.json, Snapshots, Logs, Temp,
       SafetyBackups, Backups) is never touched, so running Install again is a safe update.
-    - On a fresh install, if a backup made by Uninstall exists in "G:\Мій диск\Software backups\Vortex Backup Tool",
+    - On a fresh install, if a backup made by Uninstall exists in "G:\Мій диск\Software backups\Universal Backup Tool",
       it offers to restore that data.
+    - An install under the old name (D:\Programs\Vortex Backup Tool) is moved to the new folder with all its data, the
+      old desktop shortcut is removed, and a saved copy under the old name is renamed.
 
     Run Install.bat (double-click) or: powershell -ExecutionPolicy Bypass -File Install.ps1 [-SourceExe <path>] [-Build]
 #>
@@ -28,15 +30,52 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$AppName = 'Vortex Backup Tool'
+$AppName = 'Universal Backup Tool'
 $ExeName = 'UniversalBackupTool.UI.exe'
 $InstallDir = [IO.Path]::Combine($InstallRoot, $AppName)
 $BackupDir = [IO.Path]::Combine($BackupRoot, $AppName)
 $ShortcutPath = [IO.Path]::Combine($ShortcutFolder, "$AppName.lnk")
 
+# The tool was called Vortex Backup Tool before. An install, saved copy and shortcut under that name are moved.
+$LegacyAppName = 'Vortex Backup Tool'
+$LegacyInstallDir = [IO.Path]::Combine($InstallRoot, $LegacyAppName)
+$LegacyBackupDir = [IO.Path]::Combine($BackupRoot, $LegacyAppName)
+$LegacyShortcutPath = [IO.Path]::Combine($ShortcutFolder, "$LegacyAppName.lnk")
+
 function Get-RunningInstance {
     Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($ExeName)) -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -and $_.Path.StartsWith($InstallDir, [StringComparison]::OrdinalIgnoreCase) }
+        Where-Object {
+            $_.Path -and ($_.Path.StartsWith($InstallDir + '\', [StringComparison]::OrdinalIgnoreCase) -or
+                          $_.Path.StartsWith($LegacyInstallDir + '\', [StringComparison]::OrdinalIgnoreCase))
+        }
+}
+
+# Moves the install and Uninstall's saved copy from the old name to the new one. The app keeps its data next to the
+# .exe and stores paths inside its folder relative to it, so the moved folder works as before.
+function Move-LegacyInstall {
+    if (Test-Path -LiteralPath $LegacyInstallDir) {
+        if (Test-Path -LiteralPath $InstallDir) {
+            throw "Both $LegacyInstallDir and $InstallDir exist. Keep the one with your data, remove the other and run Install again."
+        }
+
+        Move-Item -LiteralPath $LegacyInstallDir -Destination $InstallDir
+        Write-Host "Moved the install from $LegacyInstallDir to $InstallDir" -ForegroundColor Green
+    }
+
+    if (Test-Path -LiteralPath $LegacyShortcutPath) {
+        Remove-Item -LiteralPath $LegacyShortcutPath -Force
+        Write-Host "Removed the old desktop shortcut: $LegacyShortcutPath" -ForegroundColor Green
+    }
+
+    if ((Test-Path -LiteralPath $LegacyBackupDir) -and -not (Test-Path -LiteralPath $BackupDir)) {
+        try {
+            Move-Item -LiteralPath $LegacyBackupDir -Destination $BackupDir
+            Write-Host "Renamed the saved copy to $BackupDir" -ForegroundColor Green
+        }
+        catch {
+            Write-Host "Could not rename the saved copy $LegacyBackupDir to $BackupDir ($($_.Exception.Message)). Rename it by hand." -ForegroundColor Yellow
+        }
+    }
 }
 
 # The folder holding UniversalBackupTool.UI.csproj: this script's folder or one above it (repository Scripts folder,
@@ -60,8 +99,10 @@ function Test-PortableExe([string]$path) {
 
 try {
     if (Get-RunningInstance) {
-        throw "$AppName is running from $InstallDir. Close it and run Install again."
+        throw "$AppName is running. Close it and run Install again."
     }
+
+    Move-LegacyInstall
 
     # 1. The .exe to install: -SourceExe, else a published portable one, else build it.
     $publishDir = $null
@@ -96,7 +137,7 @@ try {
         $project = Join-Path $projectDir 'UniversalBackupTool.UI.csproj'
         if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw 'The .NET SDK (dotnet) is not installed. Pass -SourceExe <path to a published exe>.' }
 
-        $publishDir = Join-Path ([IO.Path]::GetTempPath()) ("VortexBackupTool_publish_" + [Guid]::NewGuid().ToString('N'))
+        $publishDir = Join-Path ([IO.Path]::GetTempPath()) ("UniversalBackupTool_publish_" + [Guid]::NewGuid().ToString('N'))
         Write-Host "Building the portable .exe (this takes a minute)..." -ForegroundColor Cyan
         & dotnet publish $project -p:PublishProfile=Portable -o $publishDir --nologo -v:minimal
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit code $LASTEXITCODE)." }

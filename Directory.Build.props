@@ -1,12 +1,12 @@
 <Project>
   <!--
-    Application version for every assembly. The Output panel shows it at startup ("Vortex Backup Tool X.Y.Z started")
+    Application version for every assembly. The Output panel shows it at startup ("Universal Backup Tool X.Y.Z started")
     and Explorer shows it in the .exe properties. Rules and history: Documentation/Version_History.md.
     The .githooks/pre-commit hook raises the patch number on every commit; for a big change set the next minor
     version here yourself (0.19.4 -> 0.20.0) in the same commit, and the hook leaves it alone.
   -->
   <PropertyGroup>
-    <Version>0.19.4</Version>
+    <Version>0.19.5</Version>
   </PropertyGroup>
 
   <!--

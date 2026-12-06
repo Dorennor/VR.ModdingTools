@@ -1,6 +1,6 @@
 # Version History
 
-The version lives in one place: `<Version>` in `Directory.Build.props`. The Output panel shows it at startup ("Vortex Backup Tool X.Y.Z started"), and so do the .exe file properties.
+The version lives in one place: `<Version>` in `Directory.Build.props`. The Output panel shows it at startup ("Universal Backup Tool X.Y.Z started"), and so do the .exe file properties.
 
 ## Rules
 

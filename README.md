@@ -1,6 +1,6 @@
 # VR.ModdingTools
 
-**Vortex Backup Tool** is a portable Windows app for backing up modded games. It is built around [Vortex](https://www.nexusmods.com/about/vortex/) mod setups but also works for games without Vortex and for any extra folders or files you choose.
+**Universal Backup Tool** is a portable Windows app for backing up modded games. It is built around [Vortex](https://www.nexusmods.com/about/vortex/) mod setups but also works for games without Vortex and for any extra folders or files you choose.
 
 Backups are incremental: each mod is stored in its own archive, and a new backup only writes the mods that changed. A one-mod update to a 100 GB modpack takes seconds, not hours.
 
@@ -65,7 +65,7 @@ The published .exe is self-contained and doesn't need .NET installed.
 ### From a release
 
 1. Download `UniversalBackupTool.UI.exe` from the [latest release](https://github.com/Dorennor/VR.ModdingTools/releases/latest).
-2. Put it in a folder of its own, for example `D:\Programs\Vortex Backup Tool`, and run it.
+2. Put it in a folder of its own, for example `D:\Programs\Universal Backup Tool`, and run it.
 
 The app is portable. It keeps all its data next to the .exe:
 
@@ -85,8 +85,8 @@ The .exe isn't code-signed, so Windows SmartScreen may warn you the first time y
 
 `UniversalBackupTool.UI/Scripts` holds `Install.bat` and `Uninstall.bat` (wrappers for the `.ps1` scripts):
 
-- **Install** copies the portable .exe to `<InstallRoot>\Vortex Backup Tool` and creates a desktop shortcut. If there is no published .exe yet, it builds one. It only replaces the .exe, so running it again is a safe update.
-- **Uninstall** first mirrors the whole program folder, data included, to `<BackupRoot>\Vortex Backup Tool`, checks the copy, and only then removes the program and the shortcut. If the copy fails, nothing is removed.
+- **Install** copies the portable .exe to `<InstallRoot>\Universal Backup Tool` and creates a desktop shortcut. If there is no published .exe yet, it builds one. It only replaces the .exe, so running it again is a safe update.
+- **Uninstall** first mirrors the whole program folder, data included, to `<BackupRoot>\Universal Backup Tool`, checks the copy, and only then removes the program and the shortcut. If the copy fails, nothing is removed.
 
 The default paths are the author's (`D:\Programs`, and a Google Drive folder for `BackupRoot`). Pass your own:
 
@@ -156,6 +156,6 @@ The rules and the full history are in [Documentation/Version_History.md](Documen
 
 ## Documentation
 
-- [Project context](Documentation/Vortex_Backup_Tool_Project_Context.md): the detailed design, the decisions behind it and the current state.
+- [Project context](Documentation/Universal_Backup_Tool_Project_Context.md): the detailed design, the decisions behind it and the current state.
 - [Version history](Documentation/Version_History.md).
-- `Documentation/Vortex_Backup_Tool_Rationale.txt` (in Ukrainian) and `Vortex_Backup_Tool_Original_Plan.docx`: the original problem description and plan.
+- `Documentation/Universal_Backup_Tool_Rationale.txt` (in Ukrainian) and `Universal_Backup_Tool_Original_Plan.docx`: the original problem description and plan.

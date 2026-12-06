@@ -1,8 +1,8 @@
 ﻿<#
-    Uninstalls Vortex Backup Tool from D:\Programs\Vortex Backup Tool and removes the desktop shortcut.
+    Uninstalls Universal Backup Tool from D:\Programs\Universal Backup Tool and removes the desktop shortcut.
 
     Before anything is removed, the WHOLE program folder is saved to
-    "G:\Мій диск\Software backups\Vortex Backup Tool": the .exe, settings.json, profiles.json, Snapshots (vanilla
+    "G:\Мій диск\Software backups\Universal Backup Tool": the .exe, settings.json, profiles.json, Snapshots (vanilla
     baselines with hashes), Temp (paused backup job), Logs, SafetyBackups and Backups (if the backup destination is
     inside the program folder). Paths inside the program folder are stored relative to it, so this folder can be
     copied to any folder on another PC and the .exe run from there: it works as before.
@@ -23,7 +23,7 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$AppName = 'Vortex Backup Tool'
+$AppName = 'Universal Backup Tool'
 $ExeName = 'UniversalBackupTool.UI.exe'
 $InstallDir = [IO.Path]::Combine($InstallRoot, $AppName)
 $BackupDir = [IO.Path]::Combine($BackupRoot, $AppName)
@@ -41,6 +41,12 @@ function Get-FolderSummary([string]$path) {
 
 try {
     if (-not (Test-Path -LiteralPath $InstallDir)) {
+        # The tool was called Vortex Backup Tool before; Install moves that folder to the new name.
+        $legacyInstallDir = [IO.Path]::Combine($InstallRoot, 'Vortex Backup Tool')
+        if (Test-Path -LiteralPath $legacyInstallDir) {
+            throw "The tool is installed under its old name in $legacyInstallDir. Run Install first: it moves it to $InstallDir. Nothing was removed."
+        }
+
         if (Test-Path -LiteralPath $ShortcutPath) {
             Remove-Item -LiteralPath $ShortcutPath -Force
             Write-Host "Removed the leftover desktop shortcut." -ForegroundColor Green

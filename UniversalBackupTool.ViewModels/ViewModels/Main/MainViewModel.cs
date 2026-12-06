@@ -57,7 +57,7 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Main
         public event EventHandler? CloseRequested;
 
         [ObservableProperty]
-        private string _applicationTitle = "Vortex Backup Tool";
+        private string _applicationTitle = "Universal Backup Tool";
 
         [ObservableProperty]
         private AppSettings? _settings;
@@ -134,7 +134,7 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Main
                                     PausedJob = job is { IsCompleted: false } ? job : null;
 
                                     var version = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
-                                    ReportInfo($"Vortex Backup Tool {version?.ToString(3)} started. Application data: {paths.BaseDirectory}");
+                                    ReportInfo($"Universal Backup Tool {version?.ToString(3)} started. Application data: {paths.BaseDirectory}");
 
                                     if (PausedJob is not null)
                                         ReportWarning($"A previous backup is incomplete ({PausedJob.FailedFiles.Count:N0} file(s) were in use). Open Backup and select Continue Backup.");
