@@ -305,6 +305,25 @@ namespace UniversalBackupTool.Tests
         }
 
         [Test]
+        public async Task Backup_ModWithVeryLongName_ShortensArchiveNameAndRestores()
+        {
+            const string longName = "DSR - Better Bonfires merge, Souls 2.5x, Drops 2x, Humanity 5x, Slabs, Black Knights respawn, Gargoyle and Solaire gear, Offline Covenants, Sunlight Maggot shop, Fire Keeper Souls, bonfire respawn, all boss weapons";
+            Write($"{longName}/a.txt", "A");
+
+            var batch = await _runner.RunBackupAsync([CreateProfile()], StagingOnly(), _settings);
+            var manifest = (await _restore.ReadManifestAsync(batch.Results.Single().BackupDirectory))!;
+            var unit = manifest.Units.Single();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(batch.IsComplete, Is.True);
+                Assert.That(unit.RelativeDestination, Is.EqualTo(longName));
+                Assert.That(Path.GetFileName(unit.ArchiveFile).Length, Is.LessThan(120));
+                Assert.That(unit.ArchiveFile, Does.Match(@"^_archives/DSR - Better Bonfires merge.*__[A-F0-9]{12}\.zip$"));
+            });
+        }
+
+        [Test]
         public async Task Backup_UnchangedSecondRun_ReusesModArchivesWithoutWritingFiles()
         {
             Write("ModA/a.txt", "A");

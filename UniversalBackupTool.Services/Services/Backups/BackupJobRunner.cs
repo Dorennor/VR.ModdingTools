@@ -20,6 +20,7 @@ namespace UniversalBackupTool.Service.Services.Backups
     public sealed class BackupJobRunner : IBackupJobRunner
     {
         private const string MonolithicArchiveName = "backup.zip";
+        private const int MaxArchiveNamePrefixLength = 80;
         private const string RootFilesArchiveName = "_root_files";
 
         private static readonly JsonSerializerOptions ManifestJsonOptions = BackupLocations.ManifestJsonOptions;
@@ -1848,7 +1849,27 @@ namespace UniversalBackupTool.Service.Services.Backups
                 _ => Path.GetFileNameWithoutExtension(unit.ArchiveFile)
             };
 
-            return SanitizeFileName(baseName);
+            return TruncateArchiveNamePrefix(SanitizeFileName(baseName));
+        }
+
+        /// <summary>
+        /// Windows allows at most 255 characters in one file name. The archive name adds "__&lt;hash&gt;.zip" and, while it is
+        /// written, ".&lt;guid&gt;.pending" (59 characters), so a long mod folder name would make the temporary file impossible
+        /// to create. The name is cosmetic only: restore finds archives through the manifest.
+        /// </summary>
+        private static string TruncateArchiveNamePrefix(string name)
+        {
+            if (name.Length <= MaxArchiveNamePrefixLength)
+                return name;
+
+            var length = MaxArchiveNamePrefixLength;
+
+            if (char.IsHighSurrogate(name[length - 1]))
+                length--;
+
+            var truncated = name[..length].TrimEnd(' ', '.', ',', '-', '_');
+
+            return truncated.Length == 0 ? "unnamed" : truncated;
         }
 
         private static long GetLength(string path)
