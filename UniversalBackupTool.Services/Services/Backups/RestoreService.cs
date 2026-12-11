@@ -8,7 +8,7 @@ using UniversalBackupTool.Model.Models.Profiles;
 
 namespace UniversalBackupTool.Service.Services.Backups
 {
-    public sealed class RestoreService : IRestoreService
+    public class RestoreService : IRestoreService
     {
         private static readonly JsonSerializerOptions ManifestJsonOptions = new()
         {
@@ -16,13 +16,13 @@ namespace UniversalBackupTool.Service.Services.Backups
             Converters = { new JsonStringEnumConverter() }
         };
 
-        private readonly ISafetyBackupService _safetyBackupService;
-        private readonly IIgnorePatternMatcher _ignorePatternMatcher;
+        private readonly ISafetyBackupService safetyBackupService;
+        private readonly IIgnorePatternMatcher ignorePatternMatcher;
 
         public RestoreService(ISafetyBackupService safetyBackupService, IIgnorePatternMatcher? ignorePatternMatcher = null)
         {
-            _safetyBackupService = safetyBackupService ?? throw new ArgumentNullException(nameof(safetyBackupService));
-            _ignorePatternMatcher = ignorePatternMatcher ?? new IgnorePatternMatcher();
+            this.safetyBackupService = safetyBackupService ?? throw new ArgumentNullException(nameof(safetyBackupService));
+            this.ignorePatternMatcher = ignorePatternMatcher ?? new IgnorePatternMatcher();
         }
 
         public async Task<BackupManifest?> ReadManifestAsync(string backupDirectory, CancellationToken cancellationToken = default)
@@ -40,7 +40,10 @@ namespace UniversalBackupTool.Service.Services.Backups
                 await using var stream = File.OpenRead(manifestPath);
                 var manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(stream, ManifestJsonOptions, cancellationToken);
 
-                return manifest?.Units is null || !manifest.IsComplete ? null : manifest;
+                if (manifest?.Units is null || !manifest.IsComplete)
+                    return null;
+
+                return manifest;
             }
             catch (JsonException)
             {
@@ -56,12 +59,12 @@ namespace UniversalBackupTool.Service.Services.Backups
             var gameDirectory = Path.Combine(backupRoot, BackupLocations.SanitizeFileName(gameName));
 
             // The destination is often a cloud drive: even listing its folders can take a while.
-            return Task.Run(() => ReadBackupsAsync(gameDirectory, cancellationToken), cancellationToken);
+            return Task.Run(() => this.ReadBackupsAsync(gameDirectory, cancellationToken), cancellationToken);
         }
 
         private async Task<IReadOnlyList<LocatedBackupManifest>> ReadBackupsAsync(string gameDirectory, CancellationToken cancellationToken)
         {
-            var backups = new List<LocatedBackupManifest>();
+            List<LocatedBackupManifest> backups = [];
 
             foreach (var directory in FindManifestDirectories(gameDirectory))
             {
@@ -69,7 +72,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
                 try
                 {
-                    var manifest = await ReadManifestAsync(directory, cancellationToken);
+                    var manifest = await this.ReadManifestAsync(directory, cancellationToken);
 
                     if (manifest is { Units.Count: > 0 })
                         backups.Add(new LocatedBackupManifest(directory, manifest));
@@ -79,7 +82,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                 }
             }
 
-            return backups.OrderByDescending(backup => backup.Manifest.CreatedAt).ToList();
+            return [.. backups.OrderByDescending(backup => backup.Manifest.CreatedAt)];
         }
 
         private static IEnumerable<string> FindManifestDirectories(string gameDirectory)
@@ -103,9 +106,7 @@ namespace UniversalBackupTool.Service.Services.Backups
         {
             try
             {
-                return Directory.EnumerateDirectories(directory)
-                    .Where(folder => !string.Equals(Path.GetFileName(folder), "_archives", StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+                return [.. Directory.EnumerateDirectories(directory).Where(folder => !string.Equals(Path.GetFileName(folder), "_archives", StringComparison.OrdinalIgnoreCase))];
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -126,20 +127,26 @@ namespace UniversalBackupTool.Service.Services.Backups
             var profile = profiles.FirstOrDefault(candidate => candidate.Id == manifest.ProfileId)
                 ?? profiles.FirstOrDefault(candidate => string.Equals(candidate.GameName, manifest.GameName, StringComparison.OrdinalIgnoreCase));
 
-            var plan = new List<RestorePlanItem>();
+            List<RestorePlanItem> plan = [];
 
             foreach (var unit in manifest.Units.Where(unit => components.Contains(unit.Component)))
             {
                 // Vortex AppData is one folder for all games, set in the settings, whichever backup it comes from.
-                var profilePath = unit.Component == BackupComponent.VortexAppData
-                    ? vortexAppDataPath
-                    : ResolveProfilePath(profile, unit);
-                var usesOriginal = string.IsNullOrWhiteSpace(profilePath);
-                var root = usesOriginal ? unit.OriginalRootPath : profilePath!;
+                var profilePath = ResolveProfilePath(profile, unit);
 
-                var destination = string.IsNullOrEmpty(unit.RelativeDestination)
-                    ? root
-                    : Path.Combine(root, unit.RelativeDestination.Replace('/', Path.DirectorySeparatorChar));
+                if (unit.Component == BackupComponent.VortexAppData)
+                    profilePath = vortexAppDataPath;
+
+                var usesOriginal = string.IsNullOrWhiteSpace(profilePath);
+                var root = profilePath ?? string.Empty;
+
+                if (usesOriginal)
+                    root = unit.OriginalRootPath;
+
+                var destination = root;
+
+                if (!string.IsNullOrEmpty(unit.RelativeDestination))
+                    destination = Path.Combine(root, unit.RelativeDestination.Replace('/', Path.DirectorySeparatorChar));
 
                 plan.Add(new RestorePlanItem(unit, root, destination, usesOriginal));
             }
@@ -161,13 +168,13 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             progress?.Report(new BackupProgress("Reading backup", null, 0, 0, 0, 0));
 
-            var filter = _ignorePatternMatcher.Create(ignorePatterns ?? []);
+            var filter = this.ignorePatternMatcher.Create(ignorePatterns ?? []);
             var (items, ignored) = await Task.Run(() => CollectExtractItems(backupDirectory, plan, filter, cancellationToken), cancellationToken);
 
             var totalBytes = items.Sum(item => item.Length);
-            var safetyBackupPath = await CreateSafetyBackupAsync(items, progress, cancellationToken);
+            var safetyBackupPath = await this.CreateSafetyBackupAsync(items, progress, cancellationToken);
 
-            var failed = new List<string>();
+            List<string> failed = [];
             var restored = 0;
             long bytesDone = 0;
 
@@ -185,8 +192,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
                     try
                     {
-                        var entry = zipArchive.GetEntry(item.EntryName)
-                            ?? throw new InvalidDataException($"Entry not found in archive: {item.EntryName}");
+                        var entry = zipArchive.GetEntry(item.EntryName) ?? throw new InvalidDataException($"Entry not found in archive: {item.EntryName}");
 
                         Directory.CreateDirectory(Path.GetDirectoryName(item.DestinationFile)!);
                         entry.ExtractToFile(item.DestinationFile, overwrite: true);
@@ -212,13 +218,22 @@ namespace UniversalBackupTool.Service.Services.Backups
             if (profile is null)
                 return null;
 
-            return unit.Component switch
+            switch (unit.Component)
             {
-                BackupComponent.StagingFolders => profile.VortexStagingPath,
-                BackupComponent.GameConfigs or BackupComponent.GameAdditions or BackupComponent.GameChanges => profile.GameRootPath,
-                BackupComponent.CustomFolders => ResolveCustomRoot(profile, unit),
-                _ => null
-            };
+                case BackupComponent.StagingFolders:
+                    return profile.VortexStagingPath;
+
+                case BackupComponent.GameConfigs:
+                case BackupComponent.GameAdditions:
+                case BackupComponent.GameChanges:
+                    return profile.GameRootPath;
+
+                case BackupComponent.CustomFolders:
+                    return ResolveCustomRoot(profile, unit);
+
+                default:
+                    return null;
+            }
         }
 
         /// <summary>
@@ -228,17 +243,18 @@ namespace UniversalBackupTool.Service.Services.Backups
         /// </summary>
         private static string? ResolveCustomRoot(BackupProfile profile, BackupManifestUnit unit)
         {
-            var original = string.IsNullOrEmpty(unit.CustomPath) ? unit.OriginalRootPath : unit.CustomPath;
+            var original = unit.CustomPath;
+
+            if (string.IsNullOrEmpty(original))
+                original = unit.OriginalRootPath;
+
             var entries = profile.CustomFolders.Where(path => !string.IsNullOrWhiteSpace(path)).Select(path => path.Trim()).ToList();
 
-            var match = entries.FirstOrDefault(path => PathsEqual(path, original))
-                ?? entries.FirstOrDefault(path => PathsEqual(WithoutDrive(path), WithoutDrive(original)));
+            var match = entries.FirstOrDefault(path => PathsEqual(path, original)) ?? entries.FirstOrDefault(path => PathsEqual(WithoutDrive(path), WithoutDrive(original)));
 
             if (match is null)
             {
-                var sameName = entries
-                    .Where(path => string.Equals(GetLeafName(path), GetLeafName(original), StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+                var sameName = entries.Where(path => string.Equals(GetLeafName(path), GetLeafName(original), StringComparison.OrdinalIgnoreCase)).ToList();
 
                 if (sameName.Count == 1)
                     match = sameName[0];
@@ -247,7 +263,10 @@ namespace UniversalBackupTool.Service.Services.Backups
             if (match is null)
                 return null;
 
-            return IsSingleFileUnit(unit) ? Path.GetDirectoryName(Path.GetFullPath(match)) : match;
+            if (IsSingleFileUnit(unit))
+                return Path.GetDirectoryName(Path.GetFullPath(match));
+
+            return match;
         }
 
         private static bool IsSingleFileUnit(BackupManifestUnit unit)
@@ -257,7 +276,10 @@ namespace UniversalBackupTool.Service.Services.Backups
 
         private static string WithoutDrive(string path)
         {
-            return path.Length >= 2 && path[1] == ':' ? path[2..] : path;
+            if (path.Length >= 2 && path[1] == ':')
+                return path[2..];
+
+            return path;
         }
 
         private static bool PathsEqual(string left, string right)
@@ -275,7 +297,7 @@ namespace UniversalBackupTool.Service.Services.Backups
             IIgnoreFilter filter,
             CancellationToken cancellationToken)
         {
-            var items = new List<ExtractItem>();
+            List<ExtractItem> items = [];
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var ignored = 0;
 
@@ -320,9 +342,10 @@ namespace UniversalBackupTool.Service.Services.Backups
                     // Like the backup, the ignore list only filters the game folder components (Game configs and Changed
                     // game files), matched relative to the game folder. Staging, Vortex AppData and custom paths are always
                     // restored completely.
-                    var componentRelative = string.IsNullOrEmpty(planItem.Unit.RelativeDestination)
-                        ? entry.FullName[prefix.Length..]
-                        : planItem.Unit.RelativeDestination.TrimEnd('/') + "/" + entry.FullName[prefix.Length..];
+                    var componentRelative = entry.FullName[prefix.Length..];
+
+                    if (!string.IsNullOrEmpty(planItem.Unit.RelativeDestination))
+                        componentRelative = planItem.Unit.RelativeDestination.TrimEnd('/') + "/" + componentRelative;
 
                     if ((planItem.Unit.Component is BackupComponent.GameConfigs or BackupComponent.GameAdditions or BackupComponent.GameChanges) && filter.IsIgnored(componentRelative))
                     {
@@ -349,14 +372,13 @@ namespace UniversalBackupTool.Service.Services.Backups
                 return null;
 
             progress?.Report(new BackupProgress("Creating safety backup", null, 0, 0, 0, existing.Count));
-            return await _safetyBackupService.CreateSafetyBackupAsync(existing, "pre-restore", "Restore", cancellationToken);
+
+            return await this.safetyBackupService.CreateSafetyBackupAsync(existing, "pre-restore", "Restore", cancellationToken);
         }
 
         private static string ToSafetyEntryName(string fullPath)
         {
             return fullPath.Replace(":", string.Empty).Replace('\\', '/').TrimStart('/');
         }
-
-        private sealed record ExtractItem(string ArchivePath, string EntryName, string DestinationFile, long Length);
     }
 }

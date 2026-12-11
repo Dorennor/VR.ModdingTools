@@ -50,6 +50,7 @@ Choose a game, then one of its backups, then the components and target drives. R
 ### Everything else
 
 - An Output panel and status bar show progress, warnings and errors for every operation. An operation keeps running when you switch pages and can be cancelled at any time.
+- App data backup: settings, profiles and vanilla snapshots are zipped automatically at startup, every 7 days by default and only when something changed, into `<backup destination>\#Universal Backup Tool#` (the newest 10 are kept). Settings has **Back up now**, **Export...** and **Import...**: export one zip, import it on another PC or after a reinstall, and the app restarts with that data. Import first saves the current data to `SafetyBackups`.
 - Daily log files, kept for 30 days, also record how long each file took to archive.
 - Light, dark and system themes. The layout adapts to the window size.
 
@@ -62,6 +63,20 @@ The published .exe is self-contained and doesn't need .NET installed.
 
 ## Install
 
+### With the installer
+
+Run `UniversalBackupToolSetup-<version>.exe`. It installs for the current user, without admin rights, into `D:\Programs\Universal Backup Tool` (or `%LOCALAPPDATA%\Programs\Universal Backup Tool` when there is no `D:\Programs`; you can pick another folder). It adds a Start menu entry and, if you leave the box checked, a desktop shortcut. Running a newer setup over it updates the program.
+
+The data stays next to the .exe, as in the portable version (see the table below). Uninstall removes only the program and its shortcuts and keeps the data, so a reinstall into the same folder finds it. To move data from another installation, use **Settings > Import...**.
+
+To build the installer (it publishes the portable .exe first, and the output goes to `dist\` unless you pass `-OutputDir`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\Build-Installer.ps1 -OutputDir D:\Downloads
+```
+
+It needs the Inno Setup 6 compiler: `winget install JRSoftware.InnoSetup --scope user`. The script is `installer\UniversalBackupTool.iss`.
+
 ### From a release
 
 1. Download `UniversalBackupTool.UI.exe` from the [latest release](https://github.com/Dorennor/VR.ModdingTools/releases/latest).
@@ -72,12 +87,13 @@ The app is portable. It keeps all its data next to the .exe:
 | Item | Contents |
 |---|---|
 | `settings.json`, `profiles.json` | Settings and game profiles |
+| `app_data_backup.json` | When the app data was last backed up |
 | `Snapshots` | Vanilla snapshots |
 | `Logs` | Daily log files |
 | `SafetyBackups` | Copies made before a purge or restore |
 | `Temp` | The paused backup job, if any |
 
-Copy the whole folder to move the app to another PC or drive. Backup destinations inside the folder are stored as relative paths, so they keep working.
+Copy the whole folder to move the app to another PC or drive, or use **Settings > Export...** and **Import...**. Backup destinations inside the folder are stored as relative paths, so they keep working.
 
 The .exe isn't code-signed, so Windows SmartScreen may warn you the first time you run it.
 
@@ -108,7 +124,8 @@ powershell -ExecutionPolicy Bypass -File UniversalBackupTool.UI\Scripts\Uninstal
 │   ├── additions\
 │   ├── changes\
 │   └── custom\
-└── #Vortex AppData#\
+├── #Vortex AppData#\
+└── #Universal Backup Tool#\       app data backups: UniversalBackupTool-data-<date>.zip
 ```
 
 Each backup is a dated folder with a manifest that points to archives in the shared `_archives` folder. When you move or copy backups, always keep `_archives` together with the dated folders.
@@ -142,6 +159,9 @@ In Visual Studio, right-click `UniversalBackupTool.UI` and choose **Publish > Po
 | `UniversalBackupTool.ViewModels` | `net10.0` | MVVM view models (CommunityToolkit.Mvvm) |
 | `UniversalBackupTool.UI` | `net10.0-windows` | WPF app (WPF-UI), dependency injection setup, install scripts |
 | `UniversalBackupTool.Tests` | `net10.0` | NUnit tests for services and view models |
+| `installer` | Inno Setup 6 | Installer script and `Build-Installer.ps1` |
+
+Every namespace is the project's root namespace plus the folder, for example `UniversalBackupTool.Service.Services.Backups`. The code conventions (one type per file, no ternaries or switch expressions, `this.` qualification and others) are listed in the [project context](Documentation/Universal_Backup_Tool_Project_Context.md#architecture-and-source-map); check them with `dotnet build VR.ModdingTools.slnx --no-incremental -p:EnforceCodeStyleInBuild=true`.
 
 Some tests create real hardlinks, junctions and symlinks. The symlink tests skip themselves when Windows doesn't allow creating symlinks; to run them, turn on Developer Mode or run as administrator.
 

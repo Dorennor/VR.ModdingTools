@@ -5,13 +5,13 @@ using UniversalBackupTool.Interface.Interfaces.Backups;
 
 namespace UniversalBackupTool.Service.Services.Backups
 {
-    public sealed class IgnorePatternMatcher : IIgnorePatternMatcher
+    public class IgnorePatternMatcher : IIgnorePatternMatcher
     {
         public IIgnoreFilter Create(IEnumerable<string> patterns)
         {
             ArgumentNullException.ThrowIfNull(patterns);
 
-            var rules = new List<Regex>();
+            List<Regex> rules = [];
 
             foreach (var pattern in patterns)
             {
@@ -47,8 +47,14 @@ namespace UniversalBackupTool.Service.Services.Backups
             if (pattern.Length == 0)
                 return null;
 
-            var prefix = anchored ? "^" : "(?:^|/)";
-            var suffix = directoryOnly ? "/" : "(?:/|$)";
+            var prefix = "(?:^|/)";
+            var suffix = "(?:/|$)";
+
+            if (anchored)
+                prefix = "^";
+
+            if (directoryOnly)
+                suffix = "/";
 
             return new Regex(prefix + GlobToRegex(pattern) + suffix, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         }
@@ -96,26 +102,6 @@ namespace UniversalBackupTool.Service.Services.Backups
             }
 
             return builder.ToString();
-        }
-
-        private sealed class IgnoreFilter : IIgnoreFilter
-        {
-            private readonly IReadOnlyList<Regex> _rules;
-
-            public IgnoreFilter(IReadOnlyList<Regex> rules)
-            {
-                _rules = rules;
-            }
-
-            public bool IsIgnored(string relativePath)
-            {
-                if (_rules.Count == 0 || string.IsNullOrEmpty(relativePath))
-                    return false;
-
-                var normalized = relativePath.Replace('\\', '/').TrimStart('/');
-
-                return _rules.Any(rule => rule.IsMatch(normalized));
-            }
         }
     }
 }

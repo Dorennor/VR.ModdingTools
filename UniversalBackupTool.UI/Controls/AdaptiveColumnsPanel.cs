@@ -24,35 +24,36 @@ namespace UniversalBackupTool.UI.Controls
 
         public double MinColumnWidth
         {
-            get => (double)GetValue(MinColumnWidthProperty);
-            set => SetValue(MinColumnWidthProperty, value);
+            get => (double)this.GetValue(MinColumnWidthProperty);
+            set => this.SetValue(MinColumnWidthProperty, value);
         }
 
         public int MaxColumns
         {
-            get => (int)GetValue(MaxColumnsProperty);
-            set => SetValue(MaxColumnsProperty, value);
+            get => (int)this.GetValue(MaxColumnsProperty);
+            set => this.SetValue(MaxColumnsProperty, value);
         }
 
         public double ColumnSpacing
         {
-            get => (double)GetValue(ColumnSpacingProperty);
-            set => SetValue(ColumnSpacingProperty, value);
+            get => (double)this.GetValue(ColumnSpacingProperty);
+            set => this.SetValue(ColumnSpacingProperty, value);
         }
 
         protected override Size MeasureOverride(Size availableSize)
         {
-            var columns = GetColumnCount(availableSize.Width);
+            var columns = this.GetColumnCount(availableSize.Width);
             var rowHeight = 0.0;
             var totalHeight = 0.0;
             var maxChildWidth = 0.0;
             var column = 0;
 
-            foreach (var child in GetVisibleChildren())
+            foreach (var child in this.GetVisibleChildren())
             {
-                var width = double.IsInfinity(availableSize.Width)
-                    ? double.PositiveInfinity
-                    : GetColumnBounds(column, columns, availableSize.Width).Width;
+                var width = double.PositiveInfinity;
+
+                if (!double.IsInfinity(availableSize.Width))
+                    width = this.GetColumnBounds(column, columns, availableSize.Width).Width;
 
                 child.Measure(new Size(width, double.PositiveInfinity));
 
@@ -69,13 +70,16 @@ namespace UniversalBackupTool.UI.Controls
 
             totalHeight += rowHeight;
 
-            return new Size(double.IsInfinity(availableSize.Width) ? maxChildWidth : availableSize.Width, totalHeight);
+            if (double.IsInfinity(availableSize.Width))
+                return new Size(maxChildWidth, totalHeight);
+
+            return new Size(availableSize.Width, totalHeight);
         }
 
         protected override Size ArrangeOverride(Size finalSize)
         {
-            var columns = GetColumnCount(finalSize.Width);
-            var children = GetVisibleChildren();
+            var columns = this.GetColumnCount(finalSize.Width);
+            var children = this.GetVisibleChildren();
             var top = 0.0;
 
             for (var rowStart = 0; rowStart < children.Count; rowStart += columns)
@@ -85,7 +89,7 @@ namespace UniversalBackupTool.UI.Controls
 
                 for (var column = 0; column < row.Count; column++)
                 {
-                    var bounds = GetColumnBounds(column, columns, finalSize.Width);
+                    var bounds = this.GetColumnBounds(column, columns, finalSize.Width);
                     row[column].Arrange(new Rect(bounds.Left, top, bounds.Width, rowHeight));
                 }
 
@@ -96,16 +100,16 @@ namespace UniversalBackupTool.UI.Controls
         }
 
         private List<UIElement> GetVisibleChildren() =>
-            InternalChildren.Cast<UIElement>().Where(child => child.Visibility != Visibility.Collapsed).ToList();
+            [.. this.InternalChildren.Cast<UIElement>().Where(child => child.Visibility != Visibility.Collapsed)];
 
         private int GetColumnCount(double width)
         {
             if (double.IsInfinity(width))
                 return 1;
 
-            var fitting = (int)Math.Floor((width + ColumnSpacing) / (MinColumnWidth + ColumnSpacing));
+            var fitting = (int)Math.Floor((width + this.ColumnSpacing) / (this.MinColumnWidth + this.ColumnSpacing));
 
-            return Math.Clamp(fitting, 1, Math.Max(1, MaxColumns));
+            return Math.Clamp(fitting, 1, Math.Max(1, this.MaxColumns));
         }
 
         /// <summary>
@@ -114,9 +118,13 @@ namespace UniversalBackupTool.UI.Controls
         /// </summary>
         private (double Left, double Width) GetColumnBounds(int column, int columns, double totalWidth)
         {
-            var step = (totalWidth + ColumnSpacing) / columns;
+            var step = (totalWidth + this.ColumnSpacing) / columns;
             var left = Math.Round(column * step);
-            var right = column == columns - 1 ? totalWidth : Math.Round((column + 1) * step) - ColumnSpacing;
+            var right = totalWidth;
+
+            // The last column takes the rest, so rounding never leaves a gap at the right edge.
+            if (column < columns - 1)
+                right = Math.Round((column + 1) * step) - this.ColumnSpacing;
 
             return (left, Math.Max(0, right - left));
         }

@@ -3,14 +3,14 @@ using System.Security.Cryptography;
 
 using UniversalBackupTool.Interface.Interfaces.Backups;
 using UniversalBackupTool.Interface.Interfaces.FileSystem;
-using UniversalBackupTool.Interfaces.Snapshots;
+using UniversalBackupTool.Interface.Interfaces.Snapshots;
 using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.FileSystem;
 using UniversalBackupTool.Model.Models.Snapshots;
 
 namespace UniversalBackupTool.Service.Services.Snapshots
 {
-    public sealed class SnapshotService : ISnapshotService
+    public class SnapshotService : ISnapshotService
     {
         /// <summary>
         /// Shown while vanilla files with new timestamps are read: nothing is archived yet, and the result is remembered,
@@ -30,13 +30,13 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             ".exe", ".dll", ".asi", ".sys", ".ocx"
         };
 
-        private readonly IFileSystemProvider _fileSystemProvider;
-        private readonly ISafetyBackupService _safetyBackupService;
+        private readonly IFileSystemProvider fileSystemProvider;
+        private readonly ISafetyBackupService safetyBackupService;
 
         public SnapshotService(IFileSystemProvider fileSystemProvider, ISafetyBackupService safetyBackupService)
         {
-            _fileSystemProvider = fileSystemProvider ?? throw new ArgumentNullException(nameof(fileSystemProvider));
-            _safetyBackupService = safetyBackupService ?? throw new ArgumentNullException(nameof(safetyBackupService));
+            this.fileSystemProvider = fileSystemProvider ?? throw new ArgumentNullException(nameof(fileSystemProvider));
+            this.safetyBackupService = safetyBackupService ?? throw new ArgumentNullException(nameof(safetyBackupService));
         }
 
         public async Task<SnapshotData> CreateSnapshotAsync(
@@ -45,7 +45,7 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             CancellationToken cancellationToken = default,
             IProgress<BackupProgress>? progress = null)
         {
-            var scanned = await ScanAsync(profileId, rootPath, cancellationToken);
+            var scanned = await this.ScanAsync(profileId, rootPath, cancellationToken);
             var files = scanned.Files.Values.Where(file => file.Kind == FileEntryKind.File).ToList();
             var totalBytes = files.Sum(file => file.SizeBytes);
             var bytesDone = 0L;
@@ -82,11 +82,10 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             ArgumentNullException.ThrowIfNull(baselineSnapshot);
 
             var vanilla = GetVanillaDirectories(baselineSnapshot);
-            IReadOnlyList<string> unregistered = ListRealDirectories(rootPath, cancellationToken)
+            IReadOnlyList<string> unregistered = [.. ListRealDirectories(rootPath, cancellationToken)
                 .Where(directory => !vanilla.Contains(directory))
                 .OrderByDescending(directory => directory.Count(character => character == '/'))
-                .ThenBy(directory => directory, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+                .ThenBy(directory => directory, StringComparer.OrdinalIgnoreCase)];
 
             return Task.FromResult(unregistered);
         }
@@ -119,7 +118,7 @@ namespace UniversalBackupTool.Service.Services.Snapshots
         /// </summary>
         internal static List<string> ListRealDirectories(string rootPath, CancellationToken cancellationToken)
         {
-            var result = new List<string>();
+            List<string> result = [];
             var root = new DirectoryInfo(Path.GetFullPath(rootPath));
 
             if (!root.Exists)
@@ -164,7 +163,7 @@ namespace UniversalBackupTool.Service.Services.Snapshots
 
         public async Task<Dictionary<string, FileMetadata>> GetChangesAsync(string rootPath, SnapshotData baselineSnapshot, CancellationToken cancellationToken = default)
         {
-            var comparison = await CompareAsync(rootPath, baselineSnapshot, verifyContent: false, cancellationToken);
+            var comparison = await this.CompareAsync(rootPath, baselineSnapshot, verifyContent: false, cancellationToken);
             return comparison.Changes;
         }
 
@@ -178,10 +177,10 @@ namespace UniversalBackupTool.Service.Services.Snapshots
         {
             ArgumentNullException.ThrowIfNull(baselineSnapshot);
 
-            var currentSnapshot = await ScanAsync(baselineSnapshot.ProfileId, rootPath, cancellationToken);
+            var currentSnapshot = await this.ScanAsync(baselineSnapshot.ProfileId, rootPath, cancellationToken);
             var changes = new Dictionary<string, FileMetadata>(StringComparer.OrdinalIgnoreCase);
             var toVerify = new List<(FileMetadata Baseline, FileMetadata Current)>();
-            var reanchored = new List<FileMetadata>();
+            List<FileMetadata> reanchored = [];
             var unverified = 0;
             var versionChanged = 0;
             var unreadable = 0;
@@ -202,7 +201,10 @@ namespace UniversalBackupTool.Service.Services.Snapshots
 
                 if (verifyContent && HasOwnData(baselineFile) && HasOwnData(current.Value))
                 {
-                    var currentVersion = baselineFile.FileVersion is null ? null : TryReadFileVersion(Path.Combine(rootPath, current.Value.RelativePath));
+                    string? currentVersion = null;
+
+                    if (baselineFile.FileVersion is not null)
+                        currentVersion = TryReadFileVersion(Path.Combine(rootPath, current.Value.RelativePath));
 
                     if (currentVersion is not null && !string.Equals(currentVersion, baselineFile.FileVersion, StringComparison.Ordinal))
                     {
@@ -268,9 +270,10 @@ namespace UniversalBackupTool.Service.Services.Snapshots
                 throttle.Report(new BackupProgress(VerifyStepName, currentFile.RelativePath, bytesDone, totalBytes, filesDone, toVerify.Count), force: filesDone == toVerify.Count);
             }
 
-            var relocated = verifyContent
-                ? FindRelocated(rootPath, baselineSnapshot, currentSnapshot.Files, cancellationToken, progress)
-                : [];
+            List<RelocatedFile> relocated = [];
+
+            if (verifyContent)
+                relocated = FindRelocated(rootPath, baselineSnapshot, currentSnapshot.Files, cancellationToken, progress);
 
             return new SnapshotComparison(changes, reanchored, unverified)
             {
@@ -289,9 +292,9 @@ namespace UniversalBackupTool.Service.Services.Snapshots
         {
             ArgumentNullException.ThrowIfNull(baselineSnapshot);
 
-            var current = (await ScanAsync(baselineSnapshot.ProfileId, rootPath, cancellationToken)).Files;
+            var current = (await this.ScanAsync(baselineSnapshot.ProfileId, rootPath, cancellationToken)).Files;
             var work = new List<(FileMetadata Baseline, FileMetadata Current, bool Hash)>();
-            var different = new List<string>();
+            List<string> different = [];
             int complete = 0, missing = 0, links = 0, cannotProve = 0;
 
             foreach (var baseline in baselineSnapshot.Files.Values)
@@ -350,14 +353,19 @@ namespace UniversalBackupTool.Service.Services.Snapshots
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var fullPath = Path.Combine(rootPath, file.RelativePath);
-                var hash = needsHash ? TryComputeHash(fullPath, cancellationToken) : baseline.Sha256;
+                var hash = baseline.Sha256;
+
+                if (needsHash)
+                    hash = TryComputeHash(fullPath, cancellationToken);
 
                 if (hash is null)
                     unreadable++;
 
                 // A stored hash is the proof. Without one the metadata matched, which is what the first pass trusts too.
                 if (baseline.Sha256 is not null && hash is not null && !string.Equals(hash, baseline.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
                     different.Add(baseline.RelativePath);
+                }
                 else if (hash is not null || baseline.Sha256 is null)
                 {
                     var entry = Anchor(baseline, file, fullPath) with { Sha256 = baseline.Sha256 ?? hash };
@@ -383,7 +391,7 @@ namespace UniversalBackupTool.Service.Services.Snapshots
         {
             ArgumentNullException.ThrowIfNull(baselineSnapshot);
 
-            var current = await ScanAsync(baselineSnapshot.ProfileId, rootPath, cancellationToken);
+            var current = await this.ScanAsync(baselineSnapshot.ProfileId, rootPath, cancellationToken);
 
             return FindRelocated(rootPath, baselineSnapshot, current.Files, cancellationToken, progress);
         }
@@ -400,15 +408,13 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             CancellationToken cancellationToken,
             IProgress<BackupProgress>? progress)
         {
-            var bySize = baseline.Files.Values
-                .Where(file => file.Sha256 is not null && file.SizeBytes > 0)
-                .ToLookup(file => file.SizeBytes);
+            var bySize = baseline.Files.Values.Where(file => file.Sha256 is not null && file.SizeBytes > 0).ToLookup(file => file.SizeBytes);
             var candidates = current.Values
                 .Where(file => file.Kind == FileEntryKind.File && !baseline.Files.ContainsKey(file.RelativePath) && bySize.Contains(file.SizeBytes))
                 .OrderBy(file => file.RelativePath, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            var result = new List<RelocatedFile>();
+            List<RelocatedFile> result = [];
             var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var throttle = new ProgressThrottle(progress);
             var totalBytes = candidates.Sum(file => file.SizeBytes);
@@ -420,12 +426,10 @@ namespace UniversalBackupTool.Service.Services.Snapshots
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var hash = TryComputeHash(Path.Combine(rootPath, candidate.RelativePath), cancellationToken);
-                var matches = hash is null
-                    ? []
-                    : bySize[candidate.SizeBytes]
-                        .Where(file => string.Equals(file.Sha256, hash, StringComparison.OrdinalIgnoreCase))
-                        .OrderBy(file => file.RelativePath, StringComparer.OrdinalIgnoreCase)
-                        .ToList();
+                List<FileMetadata> matches = [];
+
+                if (hash is not null)
+                    matches = [.. bySize[candidate.SizeBytes].Where(file => string.Equals(file.Sha256, hash, StringComparison.OrdinalIgnoreCase)).OrderBy(file => file.RelativePath, StringComparer.OrdinalIgnoreCase)];
 
                 if (matches.Count > 0)
                 {
@@ -493,7 +497,10 @@ namespace UniversalBackupTool.Service.Services.Snapshots
                 if (info.FileMajorPart != 0 || info.FileMinorPart != 0 || info.FileBuildPart != 0 || info.FilePrivatePart != 0)
                     return $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}.{info.FilePrivatePart}";
 
-                return string.IsNullOrWhiteSpace(info.FileVersion) ? null : info.FileVersion.Trim();
+                if (string.IsNullOrWhiteSpace(info.FileVersion))
+                    return null;
+
+                return info.FileVersion.Trim();
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -515,7 +522,7 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             if (!Directory.Exists(rootPath))
                 return new SnapshotData(profileId, dictionary);
 
-            var entries = await Task.Run(() => _fileSystemProvider.ScanWithoutFollowingLinks(rootPath, cancellationToken), cancellationToken);
+            var entries = await Task.Run(() => this.fileSystemProvider.ScanWithoutFollowingLinks(rootPath, cancellationToken), cancellationToken);
 
             foreach (var entry in entries)
             {
@@ -572,37 +579,33 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             ArgumentNullException.ThrowIfNull(baselineSnapshot);
 
             // Not following links: entries below directory links are never visited, so link targets are never touched.
-            var entries = await Task.Run(() => _fileSystemProvider.ScanWithoutFollowingLinks(rootPath, cancellationToken), cancellationToken);
+            var entries = await Task.Run(() => this.fileSystemProvider.ScanWithoutFollowingLinks(rootPath, cancellationToken), cancellationToken);
 
             // Deleting a moved vanilla file would lose it from the game; it goes back to its snapshot path instead.
-            var current = (await ScanAsync(baselineSnapshot.ProfileId, rootPath, cancellationToken)).Files;
+            var current = (await this.ScanAsync(baselineSnapshot.ProfileId, rootPath, cancellationToken)).Files;
             var movedBack = FindRelocated(rootPath, baselineSnapshot, current, cancellationToken, null)
                 .Where(file => file.OriginalMissing)
                 .ToDictionary(file => file.RelativePath, file => file.OriginalPath, StringComparer.OrdinalIgnoreCase);
 
-            var toDelete = entries
-                .Where(entry => !baselineSnapshot.Files.ContainsKey(entry.RelativePath) && !movedBack.ContainsKey(entry.RelativePath))
-                .ToList();
+            var toDelete = entries.Where(entry => !baselineSnapshot.Files.ContainsKey(entry.RelativePath) && !movedBack.ContainsKey(entry.RelativePath)).ToList();
 
-            var safetyBackupFiles = SelectEntriesNeedingSafetyCopy(toDelete)
-                .Select(entry => new ArchiveFileItem(entry.FullPath, entry.RelativePath))
-                .ToList();
+            var safetyBackupFiles = SelectEntriesNeedingSafetyCopy(toDelete).Select(entry => new ArchiveFileItem(entry.FullPath, entry.RelativePath)).ToList();
 
-            var safetyBackupPath = await _safetyBackupService.CreateSafetyBackupAsync(safetyBackupFiles, "pre-purge", "Purge", cancellationToken);
+            var safetyBackupPath = await this.safetyBackupService.CreateSafetyBackupAsync(safetyBackupFiles, "pre-purge", "Purge", cancellationToken);
             var deleted = 0;
             var linksRemoved = 0;
 
             foreach (var entry in toDelete)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                _fileSystemProvider.DeleteEntry(entry);
+                this.fileSystemProvider.DeleteEntry(entry);
                 deleted++;
 
                 if (entry.Kind != FileEntryKind.File)
                     linksRemoved++;
             }
 
-            var notMovedBack = new List<string>();
+            List<string> notMovedBack = [];
 
             foreach (var (relative, original) in movedBack)
             {
@@ -625,7 +628,7 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             var foldersRemoved = 0;
             var foldersKept = 0;
 
-            foreach (var relative in await GetUnregisteredDirectoriesAsync(rootPath, baselineSnapshot, cancellationToken))
+            foreach (var relative in await this.GetUnregisteredDirectoriesAsync(rootPath, baselineSnapshot, cancellationToken))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var fullPath = Path.Combine(rootPath, relative.Replace('/', Path.DirectorySeparatorChar));
@@ -676,25 +679,6 @@ namespace UniversalBackupTool.Service.Services.Snapshots
 
                 if (first.FileId is null || group.Count() >= first.LinkCount)
                     yield return first;
-            }
-        }
-
-        /// <summary>
-        /// Hashing goes file by file and a game folder can hold a huge number of small files, so reports are limited to
-        /// about ten per second.
-        /// </summary>
-        private sealed class ProgressThrottle(IProgress<BackupProgress>? target)
-        {
-            private readonly System.Diagnostics.Stopwatch _stopwatch = System.Diagnostics.Stopwatch.StartNew();
-            private long _lastReportMilliseconds = -1000;
-
-            public void Report(BackupProgress value, bool force = false)
-            {
-                if (target is null || (!force && _stopwatch.ElapsedMilliseconds - _lastReportMilliseconds < 100))
-                    return;
-
-                _lastReportMilliseconds = _stopwatch.ElapsedMilliseconds;
-                target.Report(value);
             }
         }
     }

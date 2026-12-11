@@ -4,7 +4,7 @@ using UniversalBackupTool.Interface.Interfaces.Vortex;
 
 namespace UniversalBackupTool.Service.Services.Vortex
 {
-    public sealed class VortexProcessService : IVortexProcessService
+    public class VortexProcessService : IVortexProcessService
     {
         public bool IsVortexRunning()
         {

@@ -8,18 +8,18 @@ using Wpf.Ui.Controls;
 
 namespace UniversalBackupTool.UI.Services
 {
-    public sealed class ThemeService : IThemeService
+    public class ThemeService : IThemeService
     {
-        private Window? _watchedWindow;
+        private Window? watchedWindow;
 
         public void Apply(AppTheme theme)
         {
             var window = Application.Current?.MainWindow;
 
-            if (_watchedWindow is not null)
+            if (this.watchedWindow is not null)
             {
-                SystemThemeWatcher.UnWatch(_watchedWindow);
-                _watchedWindow = null;
+                SystemThemeWatcher.UnWatch(this.watchedWindow);
+                this.watchedWindow = null;
             }
 
             switch (theme)
@@ -38,7 +38,7 @@ namespace UniversalBackupTool.UI.Services
                     if (window is not null)
                     {
                         SystemThemeWatcher.Watch(window, WindowBackdropType.Mica, true);
-                        _watchedWindow = window;
+                        this.watchedWindow = window;
                     }
 
                     break;

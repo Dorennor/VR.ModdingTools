@@ -10,15 +10,15 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
     /// two, because their components differ (staging and the shared Vortex AppData only exist for Vortex games): while a
     /// game of one section is selected, the other section is locked.
     /// </summary>
-    public sealed partial class BackupTargetSectionViewModel : ObservableObject
+    public partial class BackupTargetSectionViewModel : ObservableObject
     {
-        private readonly string _otherSectionName;
+        private readonly string otherSectionName;
 
         public BackupTargetSectionViewModel(string title, bool usesVortex, string otherSectionName)
         {
-            Title = title;
-            UsesVortex = usesVortex;
-            _otherSectionName = otherSectionName;
+            this.Title = title;
+            this.UsesVortex = usesVortex;
+            this.otherSectionName = otherSectionName;
         }
 
         public string Title { get; }
@@ -45,68 +45,86 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         [NotifyPropertyChangedFor(nameof(Summary))]
         [NotifyPropertyChangedFor(nameof(IsUnlocked))]
         [NotifyCanExecuteChangedFor(nameof(ToggleSelectAllCommand))]
-        private bool _isLocked;
+        public partial bool IsLocked { get; set; }
 
-        public bool IsUnlocked => !IsLocked;
+        public bool IsUnlocked => !this.IsLocked;
 
         /// <summary>
         /// Shown while the section has games matching the search.
         /// </summary>
-        public bool IsVisible => VisibleTargets.Count > 0;
+        public bool IsVisible => this.VisibleTargets.Count > 0;
 
-        public int SelectedCount => Targets.Count(target => target.IsSelected);
+        public int SelectedCount => this.Targets.Count(target => target.IsSelected);
 
-        public bool HasSelection => Targets.Any(target => target.IsSelected);
+        public bool HasSelection => this.Targets.Any(target => target.IsSelected);
 
-        public string Summary => IsLocked
-            ? $"{SelectedCount} of {ShownCount} selected · clear the {_otherSectionName} selection to pick these"
-            : $"{SelectedCount} of {ShownCount} selected";
+        public string Summary
+        {
+            get
+            {
+                var summary = $"{this.SelectedCount} of {this.ShownCount} selected";
 
-        private int ShownCount => Targets.Count(target => target.IsListed);
+                if (this.IsLocked)
+                    summary += $" · clear the {this.otherSectionName} selection to pick these";
+
+                return summary;
+            }
+        }
+
+        private int ShownCount => this.Targets.Count(target => target.IsListed);
 
         /// <summary>
         /// True when every listed game of the section (the matching ones while searching) is selected.
         /// </summary>
-        public bool AreAllVisibleSelected => VisibleTargets.Count > 0 && VisibleTargets.All(target => target.IsSelected);
+        public bool AreAllVisibleSelected => this.VisibleTargets.Count > 0 && this.VisibleTargets.All(target => target.IsSelected);
 
-        public string SelectAllButtonText => AreAllVisibleSelected ? "Deselect all" : "Select all";
+        public string SelectAllButtonText
+        {
+            get
+            {
+                if (this.AreAllVisibleSelected)
+                    return "Deselect all";
+
+                return "Select all";
+            }
+        }
 
         [RelayCommand(CanExecute = nameof(IsUnlocked))]
         private void ToggleSelectAll()
         {
             // Acts on the games of this section currently listed, so with a search it only affects the matching ones.
-            var select = !AreAllVisibleSelected;
+            var select = !this.AreAllVisibleSelected;
 
-            foreach (var target in VisibleTargets)
+            foreach (var target in this.VisibleTargets)
                 target.IsSelected = select;
         }
 
         public void Refresh(string filter)
         {
-            VisibleTargets.Clear();
+            this.VisibleTargets.Clear();
 
-            foreach (var target in Targets.Where(target => target.IsListed && (filter.Length == 0 || target.GameName.Contains(filter, StringComparison.CurrentCultureIgnoreCase))))
-                VisibleTargets.Add(target);
+            foreach (var target in this.Targets.Where(target => target.IsListed && (filter.Length == 0 || target.GameName.Contains(filter, StringComparison.CurrentCultureIgnoreCase))))
+                this.VisibleTargets.Add(target);
 
-            OnPropertyChanged(nameof(IsVisible));
-            NotifySelectionChanged();
+            this.OnPropertyChanged(nameof(this.IsVisible));
+            this.NotifySelectionChanged();
         }
 
         public void SetLocked(bool locked)
         {
-            IsLocked = locked;
+            this.IsLocked = locked;
 
-            foreach (var target in Targets)
+            foreach (var target in this.Targets)
                 target.IsSelectable = !locked;
         }
 
         public void NotifySelectionChanged()
         {
-            OnPropertyChanged(nameof(SelectedCount));
-            OnPropertyChanged(nameof(HasSelection));
-            OnPropertyChanged(nameof(Summary));
-            OnPropertyChanged(nameof(AreAllVisibleSelected));
-            OnPropertyChanged(nameof(SelectAllButtonText));
+            this.OnPropertyChanged(nameof(this.SelectedCount));
+            this.OnPropertyChanged(nameof(this.HasSelection));
+            this.OnPropertyChanged(nameof(this.Summary));
+            this.OnPropertyChanged(nameof(this.AreAllVisibleSelected));
+            this.OnPropertyChanged(nameof(this.SelectAllButtonText));
         }
     }
 }

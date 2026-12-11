@@ -40,6 +40,7 @@ Format: `0.MINOR.PATCH`. The major number stays 0 until you decide the tool is "
 | 0.17.0 | 2026-11-05 | Full game backup with a per-profile export folder. |
 | 0.18.0 | 2026-11-08 | Dashboard compact view. |
 | 0.19.0 | 2026-11-09 | Layout adapts to window size, proportions and maximized mode. |
+| 0.20.0 | 2026-12-11 | App data backup (automatic, export/import); code style cleanup of the whole solution. |
 
 ## Backfilled history (before 2026-11-11)
 

@@ -6,7 +6,7 @@ using UniversalBackupTool.Model.Models.Storage;
 
 namespace UniversalBackupTool.Service.Services.Settings
 {
-    public sealed class JsonSettingsStore : ISettingsStore
+    public class JsonSettingsStore : ISettingsStore
     {
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
@@ -22,7 +22,7 @@ namespace UniversalBackupTool.Service.Services.Settings
             if (!File.Exists(filePath))
             {
                 var defaultSettings = AppSettings.Default(Path.Combine(AppContext.BaseDirectory, "Backups"));
-                await SaveAsync(filePath, defaultSettings, cancellationToken);
+                await this.SaveAsync(filePath, defaultSettings, cancellationToken);
 
                 return defaultSettings;
             }
@@ -36,7 +36,7 @@ namespace UniversalBackupTool.Service.Services.Settings
             if (settings is null)
             {
                 var fallbackSettings = AppSettings.Default(Path.Combine(AppContext.BaseDirectory, "Backups"));
-                await SaveAsync(filePath, fallbackSettings, cancellationToken);
+                await this.SaveAsync(filePath, fallbackSettings, cancellationToken);
 
                 return fallbackSettings;
             }
@@ -46,7 +46,8 @@ namespace UniversalBackupTool.Service.Services.Settings
             settings = settings with
             {
                 GoogleDriveBackupPath = ResolvePortablePath(settings.GoogleDriveBackupPath, baseDirectory),
-                SafetyBackupPath = ResolvePortablePath(settings.SafetyBackupPath, baseDirectory)
+                SafetyBackupPath = ResolvePortablePath(settings.SafetyBackupPath, baseDirectory),
+                AppDataBackupPath = ResolvePortablePath(settings.AppDataBackupPath, baseDirectory)
             };
 
             if (settings.DefaultsVersion < AppSettings.CurrentDefaultsVersion)
@@ -62,7 +63,7 @@ namespace UniversalBackupTool.Service.Services.Settings
                     settings = settings with { ShowOnlyInstalledGames = true };
 
                 settings = AddNewDefaults(settings);
-                await SaveAsync(filePath, settings, cancellationToken);
+                await this.SaveAsync(filePath, settings, cancellationToken);
             }
 
             return settings;
@@ -121,6 +122,7 @@ namespace UniversalBackupTool.Service.Services.Settings
             }
 
             value = default;
+
             return false;
         }
 
@@ -130,9 +132,7 @@ namespace UniversalBackupTool.Service.Services.Settings
         private static AppSettings AddNewDefaults(AppSettings settings)
         {
             var patterns = settings.GlobalIgnorePatterns.ToList();
-            var newDefaults = AppSettings.VersionedDefaultIgnorePatterns
-                .Where(item => item.SinceVersion > settings.DefaultsVersion)
-                .Select(item => item.Pattern);
+            var newDefaults = AppSettings.VersionedDefaultIgnorePatterns.Where(item => item.SinceVersion > settings.DefaultsVersion).Select(item => item.Pattern);
 
             foreach (var pattern in newDefaults)
             {
@@ -141,9 +141,7 @@ namespace UniversalBackupTool.Service.Services.Settings
             }
 
             var extensions = settings.NoCompressionExtensions.ToList();
-            var newExtensions = AppSettings.VersionedDefaultNoCompressionExtensions
-                .Where(item => item.SinceVersion > settings.DefaultsVersion)
-                .Select(item => item.Extension);
+            var newExtensions = AppSettings.VersionedDefaultNoCompressionExtensions.Where(item => item.SinceVersion > settings.DefaultsVersion).Select(item => item.Extension);
 
             foreach (var extension in newExtensions)
             {
@@ -176,7 +174,8 @@ namespace UniversalBackupTool.Service.Services.Settings
             var portable = settings with
             {
                 GoogleDriveBackupPath = ToPortablePath(settings.GoogleDriveBackupPath, baseDirectory),
-                SafetyBackupPath = ToPortablePath(settings.SafetyBackupPath, baseDirectory)
+                SafetyBackupPath = ToPortablePath(settings.SafetyBackupPath, baseDirectory),
+                AppDataBackupPath = ToPortablePath(settings.AppDataBackupPath, baseDirectory)
             };
 
             await using var stream = File.Create(filePath);
@@ -207,9 +206,10 @@ namespace UniversalBackupTool.Service.Services.Settings
             var fullPath = Path.GetFullPath(path);
             var basePrefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseDirectory)) + Path.DirectorySeparatorChar;
 
-            return fullPath.StartsWith(basePrefix, StringComparison.OrdinalIgnoreCase)
-                ? Path.GetRelativePath(baseDirectory, fullPath)
-                : path;
+            if (!fullPath.StartsWith(basePrefix, StringComparison.OrdinalIgnoreCase))
+                return path;
+
+            return Path.GetRelativePath(baseDirectory, fullPath);
         }
     }
 }

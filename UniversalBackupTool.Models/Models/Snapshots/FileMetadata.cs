@@ -2,11 +2,7 @@ using UniversalBackupTool.Model.Models.FileSystem;
 
 namespace UniversalBackupTool.Model.Models.Snapshots
 {
-    public record FileMetadata(
-        string RelativePath,
-        long SizeBytes,
-        DateTime LastWriteTimeUtc,
-        bool IsSymlink)
+    public record FileMetadata(string RelativePath, long SizeBytes, DateTime LastWriteTimeUtc, bool IsSymlink)
     {
         /// <summary>
         /// Entry kind without following links. Snapshots written before link support default to File.
@@ -32,6 +28,6 @@ namespace UniversalBackupTool.Model.Models.Snapshots
         public string? FileVersion { get; init; }
 
         [System.Text.Json.Serialization.JsonIgnore]
-        public bool IsLink => Kind != FileEntryKind.File;
+        public bool IsLink => this.Kind != FileEntryKind.File;
     }
 }

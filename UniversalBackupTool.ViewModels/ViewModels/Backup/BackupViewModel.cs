@@ -9,8 +9,8 @@ using UniversalBackupTool.Interface.Interfaces.Jobs;
 using UniversalBackupTool.Interface.Interfaces.Operations;
 using UniversalBackupTool.Interface.Interfaces.Profiles;
 using UniversalBackupTool.Interface.Interfaces.Settings;
+using UniversalBackupTool.Interface.Interfaces.Storage;
 using UniversalBackupTool.Interface.Interfaces.Vortex;
-using UniversalBackupTool.Interfaces.Storage;
 using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.Jobs;
 using UniversalBackupTool.Model.Models.Profiles;
@@ -19,21 +19,21 @@ using UniversalBackupTool.ViewModel.ViewModels.Base;
 
 namespace UniversalBackupTool.ViewModel.ViewModels.Backup
 {
-    public sealed partial class BackupViewModel : BasicViewModel
+    public partial class BackupViewModel : BasicViewModel
     {
-        private readonly IProfileStore _profileStore;
-        private readonly ISettingsStore _settingsStore;
-        private readonly IAppStoragePathsProvider _storagePathsProvider;
-        private readonly IBackupJobRunner _backupJobRunner;
-        private readonly IBackupJobStateService _backupJobStateService;
-        private readonly IConfirmationService _confirmationService;
-        private readonly IVortexProcessService _vortexProcessService;
-        private readonly IGamePresenceService _gamePresenceService;
+        private readonly IProfileStore profileStore;
+        private readonly ISettingsStore settingsStore;
+        private readonly IAppStoragePathsProvider storagePathsProvider;
+        private readonly IBackupJobRunner backupJobRunner;
+        private readonly IBackupJobStateService backupJobStateService;
+        private readonly IConfirmationService confirmationService;
+        private readonly IVortexProcessService vortexProcessService;
+        private readonly IGamePresenceService gamePresenceService;
 
-        private AppSettings? _settings;
-        private List<BackupProfile> _allProfiles = [];
-        private int _installedCheckVersion;
-        private bool _isApplyingSettings;
+        private AppSettings? settings;
+        private List<BackupProfile> allProfiles = [];
+        private int installedCheckVersion;
+        private bool isApplyingSettings;
 
         public BackupViewModel(
             IProfileStore profileStore,
@@ -48,14 +48,14 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
             IOperationOutputService operationOutputService)
             : base(operationOutputService, operationCoordinator)
         {
-            _profileStore = profileStore ?? throw new ArgumentNullException(nameof(profileStore));
-            _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
-            _storagePathsProvider = storagePathsProvider ?? throw new ArgumentNullException(nameof(storagePathsProvider));
-            _backupJobRunner = backupJobRunner ?? throw new ArgumentNullException(nameof(backupJobRunner));
-            _backupJobStateService = backupJobStateService ?? throw new ArgumentNullException(nameof(backupJobStateService));
-            _confirmationService = confirmationService ?? throw new ArgumentNullException(nameof(confirmationService));
-            _vortexProcessService = vortexProcessService ?? throw new ArgumentNullException(nameof(vortexProcessService));
-            _gamePresenceService = gamePresenceService ?? throw new ArgumentNullException(nameof(gamePresenceService));
+            this.profileStore = profileStore ?? throw new ArgumentNullException(nameof(profileStore));
+            this.settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
+            this.storagePathsProvider = storagePathsProvider ?? throw new ArgumentNullException(nameof(storagePathsProvider));
+            this.backupJobRunner = backupJobRunner ?? throw new ArgumentNullException(nameof(backupJobRunner));
+            this.backupJobStateService = backupJobStateService ?? throw new ArgumentNullException(nameof(backupJobStateService));
+            this.confirmationService = confirmationService ?? throw new ArgumentNullException(nameof(confirmationService));
+            this.vortexProcessService = vortexProcessService ?? throw new ArgumentNullException(nameof(vortexProcessService));
+            this.gamePresenceService = gamePresenceService ?? throw new ArgumentNullException(nameof(gamePresenceService));
         }
 
         public ObservableCollection<BackupTargetItemViewModel> Targets { get; } = [];
@@ -71,7 +71,7 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         public BackupTargetSectionViewModel OtherTargets { get; } = new("Other games", usesVortex: false, otherSectionName: "Vortex");
 
         [ObservableProperty]
-        private string _targetFilter = string.Empty;
+        public partial string TargetFilter { get; set; } = string.Empty;
 
         partial void OnTargetFilterChanged(string value)
         {
@@ -79,23 +79,30 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
             RefreshVisibleTargets();
         }
 
-        public bool HasNoVisibleTargets => Targets.Count > 0 && !VortexTargets.IsVisible && !OtherTargets.IsVisible;
+        public bool HasNoVisibleTargets => this.Targets.Count > 0 && !this.VortexTargets.IsVisible && !this.OtherTargets.IsVisible;
 
-        public string NoVisibleTargetsText => TargetFilter.Trim().Length > 0
-            ? "No games match the search."
-            : "None of the games are installed on this PC. Turn off \"Hide uninstalled games\" to list them anyway.";
+        public string NoVisibleTargetsText
+        {
+            get
+            {
+                if (this.TargetFilter.Trim().Length > 0)
+                    return "No games match the search.";
+
+                return "None of the games are installed on this PC. Turn off \"Hide uninstalled games\" to list them anyway.";
+            }
+        }
 
         /// <summary>
         /// Hides games with nothing to back up on this PC. Stored in the settings; the choice is saved as soon as it changes.
         /// </summary>
         [ObservableProperty]
-        private bool _hideUninstalledGames;
+        public partial bool HideUninstalledGames { get; set; }
 
         partial void OnHideUninstalledGamesChanged(bool value)
         {
             ApplyListedGames();
 
-            if (!_isApplyingSettings)
+            if (!this.isApplyingSettings)
                 HideSettingSave = SaveHideUninstalledGamesAsync(value);
         }
 
@@ -111,15 +118,15 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         {
             try
             {
-                var path = _storagePathsProvider.GetPaths().SettingsFilePath;
-                var settings = await _settingsStore.LoadAsync(path) with { ShowOnlyInstalledGames = value };
+                var path = this.storagePathsProvider.GetPaths().SettingsFilePath;
+                var settings = await this.settingsStore.LoadAsync(path) with { ShowOnlyInstalledGames = value };
 
-                await _settingsStore.SaveAsync(path, settings);
-                _settings = settings;
+                await this.settingsStore.SaveAsync(path, settings);
+                this.settings = settings;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
-                ReportWarning($"The \"Hide uninstalled games\" choice could not be saved: {exception.Message}");
+                this.ReportWarning($"The \"Hide uninstalled games\" choice could not be saved: {exception.Message}");
             }
         }
 
@@ -128,9 +135,9 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         /// </summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HasHiddenGamesSummary))]
-        private string _hiddenGamesSummary = string.Empty;
+        public partial string HiddenGamesSummary { get; set; } = string.Empty;
 
-        public bool HasHiddenGamesSummary => HiddenGamesSummary.Length > 0;
+        public bool HasHiddenGamesSummary => this.HiddenGamesSummary.Length > 0;
 
         /// <summary>
         /// The running or last installed games check; lets a caller wait for its result.
@@ -141,14 +148,16 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         {
             get
             {
-                var selected = Targets.Count(target => target.IsSelected);
-                var shown = Targets.Count(target => target.IsListed);
+                var selected = this.Targets.Count(target => target.IsSelected);
+                var shown = this.Targets.Count(target => target.IsListed);
 
-                return Targets.Count == 0
-                    ? "No profiles yet. Add one on the Profiles page."
-                    : selected == 0
-                        ? $"None of {shown} selected. Back up Vortex games and other games in separate runs."
-                        : $"{selected} of {shown} selected";
+                if (this.Targets.Count == 0)
+                    return "No profiles yet. Add one on the Profiles page.";
+
+                if (selected == 0)
+                    return $"None of {shown} selected. Back up Vortex games and other games in separate runs.";
+
+                return $"{selected} of {shown} selected";
             }
         }
 
@@ -158,38 +167,38 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         /// </summary>
         private void StartInstalledGamesCheck()
         {
-            foreach (var target in Targets)
-                target.Presence = _gamePresenceService.CheckFoldersExist(target.Profile);
+            foreach (var target in this.Targets)
+                target.Presence = this.gamePresenceService.CheckFoldersExist(target.Profile);
 
-            ApplyListedGames();
-            InstalledGamesCheck = CheckInstalledGamesAsync();
+            this.ApplyListedGames();
+            this.InstalledGamesCheck = this.CheckInstalledGamesAsync();
         }
 
         private async Task CheckInstalledGamesAsync()
         {
-            var version = ++_installedCheckVersion;
+            var version = ++this.installedCheckVersion;
 
             try
             {
-                var results = await _gamePresenceService.CheckAsync(_allProfiles);
+                var results = await this.gamePresenceService.CheckAsync(this.allProfiles);
 
                 // Settings or profiles were loaded again meanwhile; a newer check decides.
-                if (version != _installedCheckVersion)
+                if (version != this.installedCheckVersion)
                     return;
 
                 var presences = results.ToDictionary(result => result.ProfileId);
 
-                foreach (var target in Targets)
+                foreach (var target in this.Targets)
                 {
                     if (presences.TryGetValue(target.Profile.Id, out var presence))
                         target.Presence = presence;
                 }
 
-                ApplyListedGames();
+                this.ApplyListedGames();
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                ReportWarning($"Could not check which games are installed: {exception.Message}");
+                this.ReportWarning($"Could not check which games are installed: {exception.Message}");
             }
         }
 
@@ -198,59 +207,62 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         /// </summary>
         private void ApplyListedGames()
         {
-            foreach (var target in Targets)
+            foreach (var target in this.Targets)
             {
-                target.IsListed = !HideUninstalledGames || target.Presence.IsListed;
+                target.IsListed = !this.HideUninstalledGames || target.Presence.IsListed;
 
                 if (!target.IsListed)
                     target.IsSelected = false;
             }
 
-            var hidden = Targets.Where(target => !target.IsListed).Select(target => target.GameName).ToList();
+            var hidden = this.Targets.Where(target => !target.IsListed).Select(target => target.GameName).ToList();
 
-            HiddenGamesSummary = hidden.Count > 0 ? $"Hidden, not installed: {string.Join(", ", hidden)}." : string.Empty;
+            this.HiddenGamesSummary = string.Empty;
 
-            RefreshVisibleTargets();
+            if (hidden.Count > 0)
+                this.HiddenGamesSummary = $"Hidden, not installed: {string.Join(", ", hidden)}.";
+
+            this.RefreshVisibleTargets();
         }
 
         [RelayCommand]
         private void ClearTargetSelection()
         {
-            foreach (var target in Targets)
+            foreach (var target in this.Targets)
                 target.IsSelected = false;
         }
 
         private void OnTargetPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(BackupTargetItemViewModel.IsSelected))
-                NotifySelectionChanged();
+                this.NotifySelectionChanged();
         }
 
         private void NotifySelectionChanged()
         {
             // Selecting in one section locks the other one; clearing the last selection unlocks both.
-            var vortexSelected = VortexTargets.HasSelection;
-            var otherSelected = OtherTargets.HasSelection;
+            var vortexSelected = this.VortexTargets.HasSelection;
+            var otherSelected = this.OtherTargets.HasSelection;
 
-            VortexTargets.SetLocked(otherSelected && !vortexSelected);
-            OtherTargets.SetLocked(vortexSelected && !otherSelected);
-            VortexTargets.NotifySelectionChanged();
-            OtherTargets.NotifySelectionChanged();
+            this.VortexTargets.SetLocked(otherSelected && !vortexSelected);
+            this.OtherTargets.SetLocked(vortexSelected && !otherSelected);
+            this.VortexTargets.NotifySelectionChanged();
+            this.OtherTargets.NotifySelectionChanged();
 
-            OnPropertyChanged(nameof(SelectedTargetsSummary));
-            OnPropertyChanged(nameof(ShowVortexComponents));
-            OnPropertyChanged(nameof(CanUseStaging));
-            OnPropertyChanged(nameof(CanUseGameFolder));
-            OnPropertyChanged(nameof(CanUseFullGame));
-            OnPropertyChanged(nameof(CanUseCustomPaths));
-            OnPropertyChanged(nameof(IsStagingOn));
-            OnPropertyChanged(nameof(IsGameConfigsOn));
-            OnPropertyChanged(nameof(IsGameAdditionsOn));
-            OnPropertyChanged(nameof(IsGameChangesOn));
-            OnPropertyChanged(nameof(IsFullGameOn));
-            OnPropertyChanged(nameof(IsCustomFoldersOn));
-            OnPropertyChanged(nameof(LockedComponentsSummary));
-            OnPropertyChanged(nameof(HasLockedComponents));
+            this.OnPropertyChanged(nameof(this.SelectedTargetsSummary));
+            this.OnPropertyChanged(nameof(this.ShowVortexComponents));
+            this.OnPropertyChanged(nameof(this.CanUseStaging));
+            this.OnPropertyChanged(nameof(this.CanUseGameFolder));
+            this.OnPropertyChanged(nameof(this.CanUseFullGame));
+            this.OnPropertyChanged(nameof(this.CanUseCustomPaths));
+            this.OnPropertyChanged(nameof(this.IsStagingOn));
+            this.OnPropertyChanged(nameof(this.IsGameConfigsOn));
+            this.OnPropertyChanged(nameof(this.IsGameAdditionsOn));
+            this.OnPropertyChanged(nameof(this.IsGameChangesOn));
+            this.OnPropertyChanged(nameof(this.IsFullGameOn));
+            this.OnPropertyChanged(nameof(this.IsCustomFoldersOn));
+            this.OnPropertyChanged(nameof(this.LockedComponentsSummary));
+            this.OnPropertyChanged(nameof(this.HasLockedComponents));
         }
 
         /// <summary>
@@ -259,55 +271,55 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         /// </summary>
         private bool AnySelectedGameCan(Func<BackupTargetItemViewModel, bool> canUse)
         {
-            var selected = Targets.Where(target => target.IsSelected).ToList();
+            var selected = this.Targets.Where(target => target.IsSelected).ToList();
 
             return selected.Count == 0 || selected.Any(canUse);
         }
 
-        public bool CanUseStaging => AnySelectedGameCan(target => target.CanBackUpStaging);
+        public bool CanUseStaging => this.AnySelectedGameCan(target => target.CanBackUpStaging);
 
-        public bool CanUseGameFolder => AnySelectedGameCan(target => target.CanBackUpGameFolder);
+        public bool CanUseGameFolder => this.AnySelectedGameCan(target => target.CanBackUpGameFolder);
 
-        public bool CanUseFullGame => AnySelectedGameCan(target => target.CanBackUpFullGame);
+        public bool CanUseFullGame => this.AnySelectedGameCan(target => target.CanBackUpFullGame);
 
-        public bool CanUseCustomPaths => AnySelectedGameCan(target => target.CanBackUpCustomPaths);
+        public bool CanUseCustomPaths => this.AnySelectedGameCan(target => target.CanBackUpCustomPaths);
 
         // What the switches show: a locked one reads Off and is not used, while the user's own choice (Include...) is kept
         // for when the selection allows it again.
         public bool IsStagingOn
         {
-            get => IncludeStaging && CanUseStaging;
-            set => IncludeStaging = value;
+            get => this.IncludeStaging && this.CanUseStaging;
+            set => this.IncludeStaging = value;
         }
 
         public bool IsGameConfigsOn
         {
-            get => IncludeGameConfigs && CanUseGameFolder;
-            set => IncludeGameConfigs = value;
+            get => this.IncludeGameConfigs && this.CanUseGameFolder;
+            set => this.IncludeGameConfigs = value;
         }
 
         public bool IsGameAdditionsOn
         {
-            get => IncludeGameAdditions && CanUseGameFolder;
-            set => IncludeGameAdditions = value;
+            get => this.IncludeGameAdditions && this.CanUseGameFolder;
+            set => this.IncludeGameAdditions = value;
         }
 
         public bool IsGameChangesOn
         {
-            get => IncludeGameChanges && CanUseGameFolder;
-            set => IncludeGameChanges = value;
+            get => this.IncludeGameChanges && this.CanUseGameFolder;
+            set => this.IncludeGameChanges = value;
         }
 
         public bool IsFullGameOn
         {
-            get => IncludeFullGame && CanUseFullGame;
-            set => IncludeFullGame = value;
+            get => this.IncludeFullGame && this.CanUseFullGame;
+            set => this.IncludeFullGame = value;
         }
 
         public bool IsCustomFoldersOn
         {
-            get => IncludeCustomFolders && CanUseCustomPaths;
-            set => IncludeCustomFolders = value;
+            get => this.IncludeCustomFolders && this.CanUseCustomPaths;
+            set => this.IncludeCustomFolders = value;
         }
 
         /// <summary>
@@ -317,209 +329,227 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         {
             get
             {
-                var parts = new List<string>();
+                List<string> parts = [];
 
-                if (!CanUseGameFolder)
+                if (!this.CanUseGameFolder)
                     parts.Add("Game configs, New game files, Changed game files and Full game are locked: no selected game is installed.");
-                else if (!CanUseFullGame)
+                else if (!this.CanUseFullGame)
                     parts.Add("Full game is locked: no selected game has an export folder.");
 
-                if (ShowVortexComponents && !CanUseStaging)
+                if (this.ShowVortexComponents && !this.CanUseStaging)
                     parts.Add("Staging folders is locked: no selected game has mods in its staging folder.");
 
-                if (!CanUseCustomPaths)
+                if (!this.CanUseCustomPaths)
                     parts.Add("Custom paths is locked: no selected game has a custom path on this PC.");
 
                 return string.Join(" ", parts);
             }
         }
 
-        public bool HasLockedComponents => LockedComponentsSummary.Length > 0;
+        public bool HasLockedComponents => this.LockedComponentsSummary.Length > 0;
 
         /// <summary>
         /// The Vortex components (staging, Vortex AppData) are offered while no game is selected or when Vortex games are
         /// selected. With other games selected they are hidden and not backed up.
         /// </summary>
-        public bool ShowVortexComponents => !OtherTargets.HasSelection || VortexTargets.HasSelection;
+        public bool ShowVortexComponents => !this.OtherTargets.HasSelection || this.VortexTargets.HasSelection;
 
         private void RefreshVisibleTargets()
         {
-            var filter = TargetFilter.Trim();
+            var filter = this.TargetFilter.Trim();
 
-            VortexTargets.Refresh(filter);
-            OtherTargets.Refresh(filter);
+            this.VortexTargets.Refresh(filter);
+            this.OtherTargets.Refresh(filter);
 
-            OnPropertyChanged(nameof(HasNoVisibleTargets));
-            NotifySelectionChanged();
+            this.OnPropertyChanged(nameof(this.HasNoVisibleTargets));
+            this.NotifySelectionChanged();
         }
 
-        public bool HasNoProfiles => Targets.Count == 0;
+        public bool HasNoProfiles => this.Targets.Count == 0;
 
-        public bool HasPausedJob => PausedJob is not null;
+        public bool HasPausedJob => this.PausedJob is not null;
 
-        public string PausedJobMessage => PausedJob is null
-            ? string.Empty
-            : $"A previous backup ({Path.GetFileName(PausedJob.ArchivePath)}) is incomplete. Files that were in use: {PausedJob.FailedFiles.Count}. Close the game and Vortex, then resume.";
+        private BackupTargetSectionViewModel GetSection(BackupProfile profile)
+        {
+            if (profile.UsesVortex)
+                return this.VortexTargets;
+
+            return this.OtherTargets;
+        }
+
+        public string PausedJobMessage
+        {
+            get
+            {
+                if (this.PausedJob is null)
+                    return string.Empty;
+
+                return $"A previous backup ({Path.GetFileName(this.PausedJob.ArchivePath)}) is incomplete. Files that were in use: {this.PausedJob.FailedFiles.Count}. Close the game and Vortex, then resume.";
+            }
+        }
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsStagingOn))]
-        private bool _includeStaging;
+        public partial bool IncludeStaging { get; set; }
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsGameConfigsOn))]
-        private bool _includeGameConfigs;
+        public partial bool IncludeGameConfigs { get; set; }
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsGameAdditionsOn))]
-        private bool _includeGameAdditions;
+        public partial bool IncludeGameAdditions { get; set; }
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsGameChangesOn))]
-        private bool _includeGameChanges;
+        public partial bool IncludeGameChanges { get; set; }
 
         [ObservableProperty]
-        private bool _includeVortexAppData;
+        public partial bool IncludeVortexAppData { get; set; }
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsCustomFoldersOn))]
-        private bool _includeCustomFolders;
+        public partial bool IncludeCustomFolders { get; set; }
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsFullGameOn))]
-        private bool _includeFullGame;
+        public partial bool IncludeFullGame { get; set; }
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HasPausedJob))]
         [NotifyPropertyChangedFor(nameof(PausedJobMessage))]
-        private ActiveBackupJob? _pausedJob;
+        public partial ActiveBackupJob? PausedJob { get; set; }
 
         [RelayCommand]
-        private Task LoadAsync() => RunBusyAsync(async () =>
+        private Task LoadAsync() => this.RunBusyAsync(async () =>
                 {
-                    var paths = _storagePathsProvider.GetPaths();
+                    var paths = this.storagePathsProvider.GetPaths();
 
-                    _settings = await _settingsStore.LoadAsync(paths.SettingsFilePath);
-                    _allProfiles = (await _profileStore.LoadAsync(paths.ProfilesFilePath)).ToList();
+                    this.settings = await this.settingsStore.LoadAsync(paths.SettingsFilePath);
+                    this.allProfiles = [.. (await this.profileStore.LoadAsync(paths.ProfilesFilePath))];
 
-                    _isApplyingSettings = true;
-                    HideUninstalledGames = _settings.ShowOnlyInstalledGames;
-                    _isApplyingSettings = false;
+                    this.isApplyingSettings = true;
+                    this.HideUninstalledGames = this.settings.ShowOnlyInstalledGames;
+                    this.isApplyingSettings = false;
 
-                    var previouslySelected = Targets.Where(target => target.IsSelected).Select(target => target.Profile.Id).ToHashSet();
+                    var previouslySelected = this.Targets.Where(target => target.IsSelected).Select(target => target.Profile.Id).ToHashSet();
 
-                    foreach (var target in Targets)
-                        target.PropertyChanged -= OnTargetPropertyChanged;
+                    foreach (var target in this.Targets)
+                        target.PropertyChanged -= this.OnTargetPropertyChanged;
 
-                    Targets.Clear();
-                    VortexTargets.Targets.Clear();
-                    OtherTargets.Targets.Clear();
+                    this.Targets.Clear();
+                    this.VortexTargets.Targets.Clear();
+                    this.OtherTargets.Targets.Clear();
 
-                    foreach (var profile in _allProfiles.OrderBy(profile => profile.GameName, StringComparer.CurrentCultureIgnoreCase))
+                    foreach (var profile in this.allProfiles.OrderBy(profile => profile.GameName, StringComparer.CurrentCultureIgnoreCase))
                     {
                         var target = new BackupTargetItemViewModel(profile, previouslySelected.Contains(profile.Id));
-                        target.PropertyChanged += OnTargetPropertyChanged;
-                        Targets.Add(target);
-                        (profile.UsesVortex ? VortexTargets : OtherTargets).Targets.Add(target);
+                        target.PropertyChanged += this.OnTargetPropertyChanged;
+                        this.Targets.Add(target);
+                        this.GetSection(profile).Targets.Add(target);
                     }
 
                     // A profile switched between Vortex and not Vortex since the last load could leave a mixed selection.
-                    if (VortexTargets.HasSelection && OtherTargets.HasSelection)
+                    if (this.VortexTargets.HasSelection && this.OtherTargets.HasSelection)
                     {
-                        foreach (var target in OtherTargets.Targets)
+                        foreach (var target in this.OtherTargets.Targets)
                             target.IsSelected = false;
                     }
 
-                    OnPropertyChanged(nameof(HasNoProfiles));
-                    StartInstalledGamesCheck();
+                    this.OnPropertyChanged(nameof(this.HasNoProfiles));
+                    this.StartInstalledGamesCheck();
 
-                    var job = await _backupJobStateService.LoadAsync(paths.ActiveBackupJobFilePath);
+                    var job = await this.backupJobStateService.LoadAsync(paths.ActiveBackupJobFilePath);
 
-                    PausedJob = job is { IsCompleted: false } ? job : null;
+                    this.PausedJob = null;
+
+                    if (job is { IsCompleted: false })
+                        this.PausedJob = job;
                 });
 
         [RelayCommand]
         private async Task StartBackupAsync()
         {
             // The locks and the skipped components below must rest on the full check, not on folders merely existing.
-            await InstalledGamesCheck;
+            await this.InstalledGamesCheck;
 
-            var selectedTargets = Targets.Where(target => target.IsSelected).ToList();
+            var selectedTargets = this.Targets.Where(target => target.IsSelected).ToList();
             var selected = selectedTargets.Select(target => target.Profile).ToList();
             var restricted = selectedTargets
                 .Where(target => !target.Presence.HasGameFolder || !target.Presence.HasStaging || !target.Presence.HasCustomPaths)
                 .ToDictionary(target => target.Profile.Id, target => target.Presence);
             // Hidden Vortex toggles (only non-Vortex games selected) keep their value for later but are not used.
-            var vortex = ShowVortexComponents;
+            var vortex = this.ShowVortexComponents;
             var options = new BackupOptions(
-                IsStagingOn && vortex,
-                IsGameConfigsOn,
-                IncludeVortexAppData && vortex,
-                IsCustomFoldersOn,
-                IncludeGameChanges: IsGameChangesOn,
-                IncludeGameAdditions: IsGameAdditionsOn,
-                IncludeFullGame: IsFullGameOn)
-            {
-                RestrictedGames = restricted.Count > 0 ? restricted : null
-            };
+                this.IsStagingOn && vortex,
+                this.IsGameConfigsOn,
+                this.IncludeVortexAppData && vortex,
+                this.IsCustomFoldersOn,
+                IncludeGameChanges: this.IsGameChangesOn,
+                IncludeGameAdditions: this.IsGameAdditionsOn,
+                IncludeFullGame: this.IsFullGameOn);
+
+            if (restricted.Count > 0)
+                options = options with { RestrictedGames = restricted };
 
             if (selected.Count == 0)
             {
-                ReportError("Backup: select at least one profile.");
+                this.ReportError("Backup: select at least one profile.");
                 return;
             }
 
             if (selected.Any(profile => profile.UsesVortex) && selected.Any(profile => !profile.UsesVortex))
             {
-                ReportError("Backup: back up games managed by Vortex and other games in separate runs. Clear the selection of one group first.");
+                this.ReportError("Backup: back up games managed by Vortex and other games in separate runs. Clear the selection of one group first.");
                 return;
             }
 
             if (!options.HasAnyComponent)
             {
-                ReportError("Backup: select at least one component to back up.");
+                this.ReportError("Backup: select at least one component to back up.");
                 return;
             }
 
-            if (_settings is null || (options.UsesBackupDestination && string.IsNullOrWhiteSpace(_settings.GoogleDriveBackupPath)))
+            if (this.settings is null || (options.UsesBackupDestination && string.IsNullOrWhiteSpace(this.settings.GoogleDriveBackupPath)))
             {
-                ReportError("Backup: the backup destination folder is not configured. Set it on the Settings page.");
+                this.ReportError("Backup: the backup destination folder is not configured. Set it on the Settings page.");
                 return;
             }
 
-            if (options.IncludeVortexAppData && _vortexProcessService.IsVortexRunning()
-                && !_confirmationService.Confirm(
+            if (options.IncludeVortexAppData && this.vortexProcessService.IsVortexRunning()
+                && !this.confirmationService.Confirm(
                     "Vortex is running",
                     "Vortex is running. It keeps its database in the AppData folder open and keeps writing to it, so the Vortex AppData backup may be inconsistent or miss locked files. Close Vortex first for a reliable backup.\n\nBack up anyway?"))
                 return;
 
             // Asked before the paused job is discarded, so saying no here changes nothing.
-            if (options.IncludeFullGame && !await ConfirmDeletingFullGameArchivesAsync(selectedTargets.Where(target => target.CanBackUpGameFolder).Select(target => target.Profile).ToList()))
+            if (options.IncludeFullGame && !await this.ConfirmDeletingFullGameArchivesAsync([.. selectedTargets.Where(target => target.CanBackUpGameFolder).Select(target => target.Profile)]))
                 return;
 
-            if (PausedJob is not null)
+            if (this.PausedJob is not null)
             {
-                if (!_confirmationService.Confirm("Paused job exists", "A previous backup is incomplete. Starting a new backup discards it (the already created archives stay on disk). Continue?"))
+                if (!this.confirmationService.Confirm("Paused job exists", "A previous backup is incomplete. Starting a new backup discards it (the already created archives stay on disk). Continue?"))
                     return;
 
-                await DiscardPausedJobCoreAsync();
-                ReportWarning("The paused backup job was discarded.");
+                await this.DiscardPausedJobCoreAsync();
+                this.ReportWarning("The paused backup job was discarded.");
             }
 
-            var settings = _settings;
+            var settings = this.settings;
 
-            await RunOperationAsync("Backup", async scope =>
+            await this.RunOperationAsync("Backup", async scope =>
             {
-                ReportInfo($"Profiles: {string.Join(", ", selected.Select(profile => profile.GameName))}. Components: {DescribeComponents(options)}. Destination: {settings.GoogleDriveBackupPath}");
+                this.ReportInfo($"Profiles: {string.Join(", ", selected.Select(profile => profile.GameName))}. Components: {DescribeComponents(options)}. Destination: {settings.GoogleDriveBackupPath}");
 
-                var batch = await Task.Run(() => _backupJobRunner.RunBackupAsync(selected, options, settings, scope, scope.CancellationToken), scope.CancellationToken);
+                var batch = await Task.Run(() => this.backupJobRunner.RunBackupAsync(selected, options, settings, scope, scope.CancellationToken), scope.CancellationToken);
 
-                await ReloadPausedJobAsync();
-                ReportBackupResult(batch, settings);
+                await this.ReloadPausedJobAsync();
+                this.ReportBackupResult(batch, settings);
 
                 // Only the games are deselected, after the backup ran to the end (also when some files were locked and
                 // Continue Backup is offered); the component toggles stay as they are. A cancelled or failed backup keeps
                 // the games selected so it can be retried.
-                ClearTargetSelection();
+                this.ClearTargetSelection();
             });
         }
 
@@ -528,14 +558,14 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         /// </summary>
         private async Task<bool> ConfirmDeletingFullGameArchivesAsync(IReadOnlyList<BackupProfile> selected)
         {
-            var existing = await Task.Run(() => _backupJobRunner.FindExistingFullGameArchives(selected));
+            var existing = await Task.Run(() => this.backupJobRunner.FindExistingFullGameArchives(selected));
 
             if (existing.Count == 0)
                 return true;
 
             var list = string.Join("\n", existing.Select(archive => $"{archive.ArchivePath} ({FormatSize(archive.Length)})"));
 
-            return _confirmationService.Confirm(
+            return this.confirmationService.Confirm(
                 "Delete old full game archives",
                 $"These archives will be deleted before the new ones are written, not overwritten, so a cloud drive does not download them first:\n\n{list}\n\nIf the backup fails or is cancelled, that game has no archive until you run it again. A deleted file on Google Drive goes to its trash and normally counts against your storage until it is emptied.\n\nContinue?");
         }
@@ -552,34 +582,37 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
                 unit++;
             }
 
-            return unit == 0 ? $"{bytes:N0} B" : $"{value:0.0} {units[unit]}";
+            if (unit == 0)
+                return $"{bytes:N0} B";
+
+            return $"{value:0.0} {units[unit]}";
         }
 
         [RelayCommand]
         private async Task ResumeAsync()
         {
-            if (PausedJob is null || _settings is null)
+            if (this.PausedJob is null || this.settings is null)
                 return;
 
-            var job = PausedJob;
-            var settings = _settings;
+            var job = this.PausedJob;
+            var settings = this.settings;
 
-            await RunOperationAsync("Continue Backup", async scope =>
+            await this.RunOperationAsync("Continue Backup", async scope =>
             {
-                ReportInfo($"Retrying {job.FailedFiles.Count:N0} file(s) that were in use.");
+                this.ReportInfo($"Retrying {job.FailedFiles.Count:N0} file(s) that were in use.");
 
-                var batch = await Task.Run(() => _backupJobRunner.ResumeBackupAsync(job, settings, scope, scope.CancellationToken), scope.CancellationToken);
+                var batch = await Task.Run(() => this.backupJobRunner.ResumeBackupAsync(job, settings, scope, scope.CancellationToken), scope.CancellationToken);
 
-                await ReloadPausedJobAsync();
+                await this.ReloadPausedJobAsync();
 
                 if (batch.IsComplete)
                 {
-                    ReportSuccess($"Continue Backup finished: {batch.FilesArchived:N0} missing file(s) were added. The backup is complete.");
+                    this.ReportSuccess($"Continue Backup finished: {batch.FilesArchived:N0} missing file(s) were added. The backup is complete.");
                 }
                 else
                 {
-                    ReportInfo($"Continue Backup: {batch.FilesArchived:N0} file(s) were added.");
-                    ReportFailedFiles(batch.FailedFiles.Select(file => file.SourcePath).ToList(), "file(s) are still in use. Close the game or Vortex and select Continue Backup again");
+                    this.ReportInfo($"Continue Backup: {batch.FilesArchived:N0} file(s) were added.");
+                    this.ReportFailedFiles([.. batch.FailedFiles.Select(file => file.SourcePath)], "file(s) are still in use. Close the game or Vortex and select Continue Backup again");
                 }
             });
         }
@@ -587,43 +620,44 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         [RelayCommand]
         private async Task DiscardPausedJobAsync()
         {
-            if (PausedJob is null || !CanStartOperation)
+            if (this.PausedJob is null || !this.CanStartOperation)
                 return;
 
-            if (!_confirmationService.Confirm("Discard paused job", "The locked files will not be added to that backup. Discard the paused job?"))
+            if (!this.confirmationService.Confirm("Discard paused job", "The locked files will not be added to that backup. Discard the paused job?"))
                 return;
 
-            await DiscardPausedJobCoreAsync();
-            ReportWarning("The paused backup job was discarded.");
+            await this.DiscardPausedJobCoreAsync();
+            this.ReportWarning("The paused backup job was discarded.");
         }
 
         private void ReportBackupResult(BackupBatchResult batch, AppSettings settings)
         {
             foreach (var result in batch.Results)
             {
-                ReportInfo(result.FullGameArchivePath is null
-                    ? $"{result.GameName}: {result.FilesArchived:N0} file(s) written, snapshot {result.BackupDirectory}"
-                    : $"{result.GameName}: {result.FilesArchived:N0} file(s) written, full game archive {result.FullGameArchivePath}");
+                if (result.FullGameArchivePath is null)
+                    this.ReportInfo($"{result.GameName}: {result.FilesArchived:N0} file(s) written, snapshot {result.BackupDirectory}");
+                else
+                    this.ReportInfo($"{result.GameName}: {result.FilesArchived:N0} file(s) written, full game archive {result.FullGameArchivePath}");
 
                 if (result.IgnoredFiles > 0)
-                    ReportInfo($"{result.GameName}: game folder ignore list skipped {result.IgnoredFiles:N0} file(s), e.g. {string.Join(", ", result.IgnoredExamples)}");
+                    this.ReportInfo($"{result.GameName}: game folder ignore list skipped {result.IgnoredFiles:N0} file(s), e.g. {string.Join(", ", result.IgnoredExamples)}");
             }
 
             foreach (var warning in batch.Results.SelectMany(result => result.Warnings).Concat(batch.Warnings))
-                ReportWarning(warning);
+                this.ReportWarning(warning);
 
             if (batch.Results.All(result => result.FullGameArchivePath is not null))
-                ReportSuccess($"Backup finished: {batch.FilesArchived:N0} file(s) written to the full game archive(s).");
+                this.ReportSuccess($"Backup finished: {batch.FilesArchived:N0} file(s) written to the full game archive(s).");
             else
-                ReportSuccess($"Backup finished: {batch.ModsArchived:N0} changed/new mod(s) archived, {batch.ModsReused:N0} unchanged mod archive(s) reused, {batch.ModsRemoved:N0} removed mod(s) omitted from the new snapshot; {batch.FilesArchived:N0} file(s) written to {settings.GoogleDriveBackupPath}.");
+                this.ReportSuccess($"Backup finished: {batch.ModsArchived:N0} changed/new mod(s) archived, {batch.ModsReused:N0} unchanged mod archive(s) reused, {batch.ModsRemoved:N0} removed mod(s) omitted from the new snapshot; {batch.FilesArchived:N0} file(s) written to {settings.GoogleDriveBackupPath}.");
 
             if (batch.FailedFiles.Count > 0)
-                ReportFailedFiles(batch.FailedFiles.Select(file => file.SourcePath).ToList(), "file(s) were in use and are missing from the archives. Close the game or Vortex, then select Continue Backup on the Backup page");
+                this.ReportFailedFiles([.. batch.FailedFiles.Select(file => file.SourcePath)], "file(s) were in use and are missing from the archives. Close the game or Vortex, then select Continue Backup on the Backup page");
         }
 
         private static string DescribeComponents(BackupOptions options)
         {
-            var names = new List<string>();
+            List<string> names = [];
 
             if (options.IncludeStaging)
                 names.Add("staging");
@@ -651,16 +685,19 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
 
         private async Task DiscardPausedJobCoreAsync()
         {
-            await _backupJobStateService.DeleteAsync(_storagePathsProvider.GetPaths().ActiveBackupJobFilePath);
+            await this.backupJobStateService.DeleteAsync(this.storagePathsProvider.GetPaths().ActiveBackupJobFilePath);
 
-            PausedJob = null;
+            this.PausedJob = null;
         }
 
         private async Task ReloadPausedJobAsync()
         {
-            var job = await _backupJobStateService.LoadAsync(_storagePathsProvider.GetPaths().ActiveBackupJobFilePath);
+            var job = await this.backupJobStateService.LoadAsync(this.storagePathsProvider.GetPaths().ActiveBackupJobFilePath);
 
-            PausedJob = job is { IsCompleted: false } ? job : null;
+            this.PausedJob = null;
+
+            if (job is { IsCompleted: false })
+                this.PausedJob = job;
         }
     }
 }

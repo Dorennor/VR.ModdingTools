@@ -5,9 +5,10 @@ using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.Profiles;
 using UniversalBackupTool.Model.Models.Settings;
 using UniversalBackupTool.Service.Services.Backups;
+using UniversalBackupTool.Service.Services.FileSystem;
 using UniversalBackupTool.Service.Services.Settings;
 using UniversalBackupTool.Service.Services.Snapshots;
-using UniversalBackupTool.Services;
+using UniversalBackupTool.Tests.Commons;
 
 namespace UniversalBackupTool.Tests
 {
@@ -18,25 +19,25 @@ namespace UniversalBackupTool.Tests
     [TestFixture]
     public class CompressionSpeedTests
     {
-        private string _root = string.Empty;
-        private string _staging = string.Empty;
-        private string _drive = string.Empty;
-        private FakeStoragePathsProvider _paths = null!;
+        private string root = string.Empty;
+        private string staging = string.Empty;
+        private string drive = string.Empty;
+        private FakeStoragePathsProvider paths = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _root = TestDirectoryFactory.CreateTemporaryDirectory();
-            _staging = Path.Combine(_root, "staging");
-            _drive = Path.Combine(_root, "drive");
-            _paths = new FakeStoragePathsProvider(Path.Combine(_root, "app"));
+            this.root = TestDirectoryFactory.CreateTemporaryDirectory();
+            this.staging = Path.Combine(this.root, "staging");
+            this.drive = Path.Combine(this.root, "drive");
+            this.paths = new FakeStoragePathsProvider(Path.Combine(this.root, "app"));
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (Directory.Exists(_root))
-                Directory.Delete(_root, recursive: true);
+            if (Directory.Exists(this.root))
+                Directory.Delete(this.root, recursive: true);
         }
 
         /// <summary>
@@ -47,10 +48,11 @@ namespace UniversalBackupTool.Tests
             var path = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, new string('a', kilobytes * 1024));
+
             return path;
         }
 
-        private AppSettings Settings() => AppSettings.Default(_drive) with { VortexAppDataPath = Path.Combine(_root, "vortex-appdata") };
+        private AppSettings Settings() => AppSettings.Default(this.drive) with { VortexAppDataPath = Path.Combine(this.root, "vortex-appdata") };
 
         private BackupJobRunner CreateRunner(IArchiveService? archiveService = null)
         {
@@ -63,10 +65,10 @@ namespace UniversalBackupTool.Tests
                 new JsonSnapshotStore(),
                 new IgnorePatternMatcher(),
                 new FakeJobStateService(),
-                _paths);
+                this.paths);
         }
 
-        private BackupProfile Profile() => new() { GameName = "Skyrim", VortexStagingPath = _staging };
+        private BackupProfile Profile() => new() { GameName = "Skyrim", VortexStagingPath = this.staging };
 
         private static Dictionary<string, (long Length, long Compressed)> ReadEntries(string archivePath)
         {
@@ -83,16 +85,16 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task ListedFileTypes_AreStored_OthersFollowTheSizeRules()
         {
-            var archive = Path.Combine(_root, "out.zip");
+            var archive = Path.Combine(this.root, "out.zip");
             var items = new[]
             {
-                new ArchiveFileItem(WriteCompressible(_root, "src/textures.ba2"), "textures.ba2"),
-                new ArchiveFileItem(WriteCompressible(_root, "src/music.OGG"), "music.OGG"),
-                new ArchiveFileItem(WriteCompressible(_root, "src/texture.dds"), "texture.dds"),
-                new ArchiveFileItem(WriteCompressible(_root, "src/noextension"), "noextension")
+                new ArchiveFileItem(WriteCompressible(this.root, "src/textures.ba2"), "textures.ba2"),
+                new ArchiveFileItem(WriteCompressible(this.root, "src/music.OGG"), "music.OGG"),
+                new ArchiveFileItem(WriteCompressible(this.root, "src/texture.dds"), "texture.dds"),
+                new ArchiveFileItem(WriteCompressible(this.root, "src/noextension"), "noextension")
             };
 
-            await new ArchiveService().CreateArchiveAsync(archive, items, Settings());
+            await new ArchiveService().CreateArchiveAsync(archive, items, this.Settings());
             var entries = ReadEntries(archive);
 
             Assert.Multiple(() =>
@@ -109,7 +111,7 @@ namespace UniversalBackupTool.Tests
         [TestCase(" .Ba2 ")]
         public void ExtensionsAreNormalized(string configured)
         {
-            var settings = Settings() with { NoCompressionExtensions = [configured] };
+            var settings = this.Settings() with { NoCompressionExtensions = [configured] };
 
             Assert.Multiple(() =>
             {
@@ -137,12 +139,12 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task ComponentAboveTheLimit_IsStoredWithoutCompression_WithANote()
         {
-            WriteCompressible(_staging, "ModA/a.txt");
-            WriteCompressible(_staging, "ModB/b.txt");
-            var settings = Settings() with { StoreComponentsLargerThanBytes = 100 * 1024 };
-            var runner = CreateRunner();
+            WriteCompressible(this.staging, "ModA/a.txt");
+            WriteCompressible(this.staging, "ModB/b.txt");
+            var settings = this.Settings() with { StoreComponentsLargerThanBytes = 100 * 1024 };
+            var runner = this.CreateRunner();
 
-            var batch = await runner.RunBackupAsync([Profile()], new BackupOptions(true, false, false, false), settings);
+            var batch = await runner.RunBackupAsync([this.Profile()], new BackupOptions(true, false, false, false), settings);
             var entries = StagingArchives(batch, runner).SelectMany(path => ReadEntries(path).Values).ToList();
 
             Assert.Multiple(() =>
@@ -156,18 +158,18 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task ComponentBelowTheLimit_OrRuleOff_UsesThePerFileRules()
         {
-            WriteCompressible(_staging, "ModA/a.txt");
-            WriteCompressible(_staging, "ModB/b.txt");
-            var runner = CreateRunner();
+            WriteCompressible(this.staging, "ModA/a.txt");
+            WriteCompressible(this.staging, "ModB/b.txt");
+            var runner = this.CreateRunner();
 
-            var below = await runner.RunBackupAsync([Profile()], new BackupOptions(true, false, false, false), Settings() with { StoreComponentsLargerThanBytes = 1024L * 1024 * 1024 });
+            var below = await runner.RunBackupAsync([this.Profile()], new BackupOptions(true, false, false, false), this.Settings() with { StoreComponentsLargerThanBytes = 1024L * 1024 * 1024 });
             var entries = StagingArchives(below, runner).SelectMany(path => ReadEntries(path).Values).ToList();
 
             Assert.Multiple(() =>
             {
                 Assert.That(entries.All(entry => entry.Compressed < entry.Length / 10), Is.True);
                 Assert.That(below.Results.Single().Warnings, Has.None.Contains("stored without compression"));
-                Assert.That(Settings().StoreComponentsLargerThanBytes, Is.Zero, "off by default");
+                Assert.That(this.Settings().StoreComponentsLargerThanBytes, Is.Zero, "off by default");
             });
         }
 
@@ -175,20 +177,20 @@ namespace UniversalBackupTool.Tests
         public async Task ManyMods_AreArchivedInParallel_UpToTheSetting_WithTheSameResult()
         {
             for (var mod = 0; mod < 12; mod++)
-                WriteCompressible(_staging, $"Mod{mod:00}/file{mod}.txt", kilobytes: 4);
+                WriteCompressible(this.staging, $"Mod{mod:00}/file{mod}.txt", kilobytes: 4);
 
             var restore = new RestoreService(new FakeSafetyBackupService());
             var options = new BackupOptions(true, false, false, false);
 
             // One archive at a time, into its own destination, as the reference.
             var sequentialCounter = new ConcurrencyCountingArchiveService(new ArchiveService());
-            var sequential = await CreateRunner(sequentialCounter).RunBackupAsync(
-                [Profile()], options, Settings() with { GoogleDriveBackupPath = Path.Combine(_root, "drive-sequential"), ParallelArchives = 1 });
+            var sequential = await this.CreateRunner(sequentialCounter).RunBackupAsync(
+                [this.Profile()], options, this.Settings() with { GoogleDriveBackupPath = Path.Combine(this.root, "drive-sequential"), ParallelArchives = 1 });
             var sequentialManifest = (await restore.ReadManifestAsync(sequential.Results.Single().BackupDirectory))!;
 
             var counting = new ConcurrencyCountingArchiveService(new ArchiveService());
-            var runner = CreateRunner(counting);
-            var batch = await runner.RunBackupAsync([Profile()], options, Settings() with { ParallelArchives = 4 });
+            var runner = this.CreateRunner(counting);
+            var batch = await runner.RunBackupAsync([this.Profile()], options, this.Settings() with { ParallelArchives = 4 });
             var manifest = (await restore.ReadManifestAsync(batch.Results.Single().BackupDirectory))!;
 
             Assert.Multiple(() =>
@@ -204,7 +206,7 @@ namespace UniversalBackupTool.Tests
 
             // The next run reuses every archive written in parallel.
             counting.Reset();
-            var second = await runner.RunBackupAsync([Profile()], options, Settings() with { ParallelArchives = 4 });
+            var second = await runner.RunBackupAsync([this.Profile()], options, this.Settings() with { ParallelArchives = 4 });
 
             Assert.Multiple(() =>
             {
@@ -217,7 +219,7 @@ namespace UniversalBackupTool.Tests
         public async Task OldSettings_GetTheExtensionListAndTheCoreCount_Once()
         {
             var store = new JsonSettingsStore();
-            var path = Path.Combine(_root, "settings.json");
+            var path = Path.Combine(this.root, "settings.json");
             await File.WriteAllTextAsync(path, """{ "GoogleDriveBackupPath": "D:\\Backups", "VortexAppDataPath": "C:\\Vortex", "DefaultsVersion": 3 }""");
 
             var migrated = await store.LoadAsync(path);
@@ -236,7 +238,7 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(reloaded.NoCompressionExtensions, Is.EqualTo(new[] { ".ba2" }));
+                Assert.That(reloaded.NoCompressionExtensions, Is.EqualTo([".ba2"]));
                 Assert.That(reloaded.ParallelArchives, Is.EqualTo(6));
             });
         }
@@ -246,57 +248,10 @@ namespace UniversalBackupTool.Tests
         {
             Assert.Multiple(() =>
             {
-                Assert.That((Settings() with { ParallelArchives = 0 }).EffectiveParallelArchives, Is.EqualTo(Environment.ProcessorCount));
-                Assert.That((Settings() with { ParallelArchives = 3 }).EffectiveParallelArchives, Is.EqualTo(3));
+                Assert.That((this.Settings() with { ParallelArchives = 0 }).EffectiveParallelArchives, Is.EqualTo(Environment.ProcessorCount));
+                Assert.That((this.Settings() with { ParallelArchives = 3 }).EffectiveParallelArchives, Is.EqualTo(3));
                 Assert.That(AppSettings.Default("x").ParallelArchives, Is.EqualTo(Environment.ProcessorCount));
             });
-        }
-
-        /// <summary>
-        /// Wraps the real archive service and records how many archives were being written at the same time.
-        /// </summary>
-        private sealed class ConcurrencyCountingArchiveService(IArchiveService inner) : IArchiveService
-        {
-            private int _current;
-            private int _max;
-
-            public int MaxConcurrent => _max;
-
-            public void Reset() => _max = 0;
-
-            public async Task<ArchiveWriteResult> CreateArchiveAsync(string archivePath, IReadOnlyList<ArchiveFileItem> files, AppSettings settings, IProgress<ArchiveProgress>? progress = null, CancellationToken cancellationToken = default)
-            {
-                var now = Interlocked.Increment(ref _current);
-                InterlockedMax(now);
-
-                try
-                {
-                    // Long enough that parallel workers overlap.
-                    await Task.Delay(50, cancellationToken);
-                    return await inner.CreateArchiveAsync(archivePath, files, settings, progress, cancellationToken);
-                }
-                finally
-                {
-                    Interlocked.Decrement(ref _current);
-                }
-            }
-
-            public Task<ArchiveWriteResult> AppendToArchiveAsync(string archivePath, IReadOnlyList<ArchiveFileItem> files, AppSettings settings, IProgress<ArchiveProgress>? progress = null, CancellationToken cancellationToken = default)
-                => inner.AppendToArchiveAsync(archivePath, files, settings, progress, cancellationToken);
-
-            private void InterlockedMax(int value)
-            {
-                int initial;
-
-                do
-                {
-                    initial = _max;
-
-                    if (value <= initial)
-                        return;
-                }
-                while (Interlocked.CompareExchange(ref _max, value, initial) != initial);
-            }
         }
     }
 }

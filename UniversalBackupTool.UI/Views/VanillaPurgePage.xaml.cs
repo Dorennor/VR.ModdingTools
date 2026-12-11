@@ -7,22 +7,22 @@ namespace UniversalBackupTool.UI.Views
 {
     public partial class VanillaPurgePage : Page
     {
-        private readonly VanillaPurgeViewModel _viewModel;
+        private readonly VanillaPurgeViewModel viewModel;
 
         public VanillaPurgePage(VanillaPurgeViewModel viewModel)
         {
-            _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+            this.viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
 
-            DataContext = _viewModel;
+            this.DataContext = this.viewModel;
 
-            InitializeComponent();
+            this.InitializeComponent();
 
-            Loaded += OnLoaded;
+            Loaded += this.OnLoaded;
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
         {
-            await _viewModel.LoadCommand.ExecuteAsync(null);
+            await this.viewModel.LoadCommand.ExecuteAsync(null);
         }
     }
 }

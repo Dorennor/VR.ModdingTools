@@ -13,19 +13,19 @@ namespace UniversalBackupTool.UI.Views
 
         public ConfirmationWindow(string title, string message)
         {
-            InitializeComponent();
+            this.InitializeComponent();
 
-            Title = title;
-            HeadingText.Text = title;
-            MessageText.Text = message;
-            MaxHeight = SystemParameters.WorkArea.Height * MaxScreenHeightShare;
+            this.Title = title;
+            this.HeadingText.Text = title;
+            this.MessageText.Text = message;
+            this.MaxHeight = SystemParameters.WorkArea.Height * MaxScreenHeightShare;
 
-            Loaded += (_, _) => NoButton.Focus();
+            Loaded += (_, _) => this.NoButton.Focus();
         }
 
         private void OnYesClick(object sender, RoutedEventArgs e)
         {
-            DialogResult = true;
+            this.DialogResult = true;
         }
     }
 }

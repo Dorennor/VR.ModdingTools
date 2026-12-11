@@ -2,21 +2,21 @@ using System.IO.Compression;
 
 using UniversalBackupTool.Interface.Interfaces.Backups;
 using UniversalBackupTool.Interface.Interfaces.Settings;
-using UniversalBackupTool.Interfaces.Storage;
+using UniversalBackupTool.Interface.Interfaces.Storage;
 using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.Settings;
 
-namespace UniversalBackupTool.Services.Backups
+namespace UniversalBackupTool.Service.Services.Backups
 {
-    public sealed class SafetyBackupService : ISafetyBackupService
+    public class SafetyBackupService : ISafetyBackupService
     {
-        private readonly IAppStoragePathsProvider _appStoragePathsProvider;
-        private readonly ISettingsStore _settingsStore;
+        private readonly IAppStoragePathsProvider appStoragePathsProvider;
+        private readonly ISettingsStore settingsStore;
 
         public SafetyBackupService(IAppStoragePathsProvider appStoragePathsProvider, ISettingsStore settingsStore)
         {
-            _appStoragePathsProvider = appStoragePathsProvider ?? throw new ArgumentNullException(nameof(appStoragePathsProvider));
-            _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
+            this.appStoragePathsProvider = appStoragePathsProvider ?? throw new ArgumentNullException(nameof(appStoragePathsProvider));
+            this.settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         }
 
         public async Task<string> CreateSafetyBackupAsync(string sourceRootPath, string? archiveNamePrefix = null, CancellationToken cancellationToken = default)
@@ -24,11 +24,14 @@ namespace UniversalBackupTool.Services.Backups
             if (string.IsNullOrWhiteSpace(sourceRootPath))
                 throw new ArgumentException("Source root path cannot be empty.", nameof(sourceRootPath));
 
-            var safePrefix = string.IsNullOrWhiteSpace(archiveNamePrefix) ? "safety" : archiveNamePrefix.Trim();
+            var safePrefix = "safety";
+
+            if (!string.IsNullOrWhiteSpace(archiveNamePrefix))
+                safePrefix = archiveNamePrefix.Trim();
 
             if (!Directory.Exists(sourceRootPath))
             {
-                var directory = await GetCategoryDirectoryAsync("General", cancellationToken);
+                var directory = await this.GetCategoryDirectoryAsync("General", cancellationToken);
                 return Path.Combine(directory, $"{safePrefix}_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
             }
 
@@ -38,14 +41,15 @@ namespace UniversalBackupTool.Services.Backups
 
             if (files.Count == 0)
             {
-                var directory = await GetCategoryDirectoryAsync("General", cancellationToken);
+                var directory = await this.GetCategoryDirectoryAsync("General", cancellationToken);
                 var archivePath = Path.Combine(directory, $"{safePrefix}_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
                 await using var stream = File.Create(archivePath);
                 using var _ = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false);
+
                 return archivePath;
             }
 
-            return (await CreateSafetyBackupAsync(files, safePrefix, "General", cancellationToken))!;
+            return (await this.CreateSafetyBackupAsync(files, safePrefix, "General", cancellationToken))!;
         }
 
         public async Task<string?> CreateSafetyBackupAsync(
@@ -65,7 +69,7 @@ namespace UniversalBackupTool.Services.Backups
             if (string.IsNullOrWhiteSpace(category))
                 throw new ArgumentException("Category cannot be empty.", nameof(category));
 
-            var directory = await GetCategoryDirectoryAsync(category, cancellationToken);
+            var directory = await this.GetCategoryDirectoryAsync(category, cancellationToken);
             var archivePath = Path.Combine(directory, $"{archiveNamePrefix.Trim()}_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
 
             await using var archiveStream = File.Create(archivePath);
@@ -93,7 +97,7 @@ namespace UniversalBackupTool.Services.Backups
         {
             ArgumentNullException.ThrowIfNull(settings);
 
-            var paths = _appStoragePathsProvider.GetPaths();
+            var paths = this.appStoragePathsProvider.GetPaths();
             var safetyBackupsDirectory = ResolveSafetyBackupsDirectory(settings, paths.SafetyBackupsDirectory);
             var directory = new DirectoryInfo(safetyBackupsDirectory);
 
@@ -116,8 +120,8 @@ namespace UniversalBackupTool.Services.Backups
 
         private async Task<string> GetCategoryDirectoryAsync(string category, CancellationToken cancellationToken)
         {
-            var paths = _appStoragePathsProvider.GetPaths();
-            var settings = await _settingsStore.LoadAsync(paths.SettingsFilePath, cancellationToken);
+            var paths = this.appStoragePathsProvider.GetPaths();
+            var settings = await this.settingsStore.LoadAsync(paths.SettingsFilePath, cancellationToken);
             var safetyBackupsDirectory = ResolveSafetyBackupsDirectory(settings, paths.SafetyBackupsDirectory);
             var categoryDirectory = Path.Combine(safetyBackupsDirectory, SanitizeFolderName(category));
             Directory.CreateDirectory(categoryDirectory);
@@ -128,8 +132,12 @@ namespace UniversalBackupTool.Services.Backups
         private static string SanitizeFolderName(string value)
         {
             var invalid = Path.GetInvalidFileNameChars();
-            var sanitized = new string(value.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray()).Trim();
-            return sanitized.Length == 0 ? "General" : sanitized;
+            var sanitized = new string([.. value.Select(character => BackupLocations.ReplaceInvalid(character, invalid))]).Trim();
+
+            if (sanitized.Length == 0)
+                return "General";
+
+            return sanitized;
         }
 
         private static string ResolveSafetyBackupsDirectory(AppSettings settings, string fallbackDirectory)
@@ -157,6 +165,7 @@ namespace UniversalBackupTool.Services.Backups
             {
                 var leftFull = Path.GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                 var rightFull = Path.GetFullPath(right).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
                 return string.Equals(leftFull, rightFull, StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)

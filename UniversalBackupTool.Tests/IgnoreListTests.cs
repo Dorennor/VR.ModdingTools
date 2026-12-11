@@ -4,9 +4,10 @@ using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.Profiles;
 using UniversalBackupTool.Model.Models.Settings;
 using UniversalBackupTool.Service.Services.Backups;
+using UniversalBackupTool.Service.Services.FileSystem;
 using UniversalBackupTool.Service.Services.Settings;
 using UniversalBackupTool.Service.Services.Snapshots;
-using UniversalBackupTool.Services;
+using UniversalBackupTool.Tests.Commons;
 
 namespace UniversalBackupTool.Tests
 {
@@ -18,53 +19,53 @@ namespace UniversalBackupTool.Tests
     [TestFixture]
     public class IgnoreListTests
     {
-        private string _root = string.Empty;
-        private string _staging = string.Empty;
-        private string _appData = string.Empty;
-        private string _custom = string.Empty;
-        private string _game = string.Empty;
-        private FakeStoragePathsProvider _paths = null!;
-        private BackupJobRunner _runner = null!;
-        private RestoreService _restore = null!;
+        private string root = string.Empty;
+        private string staging = string.Empty;
+        private string appData = string.Empty;
+        private string custom = string.Empty;
+        private string game = string.Empty;
+        private FakeStoragePathsProvider paths = null!;
+        private BackupJobRunner runner = null!;
+        private RestoreService restore = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _root = TestDirectoryFactory.CreateTemporaryDirectory();
-            _staging = Path.Combine(_root, "staging");
-            _appData = Path.Combine(_root, "appdata");
-            _custom = Path.Combine(_root, "custom");
-            _game = Path.Combine(_root, "game");
-            _paths = new FakeStoragePathsProvider(Path.Combine(_root, "app"));
+            this.root = TestDirectoryFactory.CreateTemporaryDirectory();
+            this.staging = Path.Combine(this.root, "staging");
+            this.appData = Path.Combine(this.root, "appdata");
+            this.custom = Path.Combine(this.root, "custom");
+            this.game = Path.Combine(this.root, "game");
+            this.paths = new FakeStoragePathsProvider(Path.Combine(this.root, "app"));
 
             var fileSystem = new FileSystemProvider();
-            _runner = new BackupJobRunner(
+            this.runner = new BackupJobRunner(
                 new ArchiveService(),
                 fileSystem,
                 new SnapshotService(fileSystem, new FakeSafetyBackupService()),
                 new JsonSnapshotStore(),
                 new IgnorePatternMatcher(),
                 new FakeJobStateService(),
-                _paths);
-            _restore = new RestoreService(new FakeSafetyBackupService());
+                this.paths);
+            this.restore = new RestoreService(new FakeSafetyBackupService());
 
             // Vortex-like content outside the game folder: all of it must be backed up.
-            Write(_staging, "vortex.deployment.json", "{ staging manifest }");
-            Write(_staging, "__folder_managed_by_vortex", "");
-            Write(_staging, "ModA/plugin.esp", "mod A");
-            Write(_staging, "ModB/Data/textures/a.dds", "texture");
-            Write(_appData, "state.json", "{ vortex state }");
-            Write(_appData, "vortex.deployment.json", "{ manifest }");
-            Write(_custom, "AddOns/addon.lua", "lua");
-            Write(_custom, "AddOns/vortex.deployment.json", "{ manifest }");
-            Write(_game, "game.exe", "vanilla");
+            Write(this.staging, "vortex.deployment.json", "{ staging manifest }");
+            Write(this.staging, "__folder_managed_by_vortex", "");
+            Write(this.staging, "ModA/plugin.esp", "mod A");
+            Write(this.staging, "ModB/Data/textures/a.dds", "texture");
+            Write(this.appData, "state.json", "{ vortex state }");
+            Write(this.appData, "vortex.deployment.json", "{ manifest }");
+            Write(this.custom, "AddOns/addon.lua", "lua");
+            Write(this.custom, "AddOns/vortex.deployment.json", "{ manifest }");
+            Write(this.game, "game.exe", "vanilla");
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (Directory.Exists(_root))
-                Directory.Delete(_root, recursive: true);
+            if (Directory.Exists(this.root))
+                Directory.Delete(this.root, recursive: true);
         }
 
         private static string Write(string root, string relative, string content)
@@ -72,15 +73,16 @@ namespace UniversalBackupTool.Tests
             var path = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, content);
+
             return path;
         }
 
         private BackupProfile CreateProfile(bool useIgnoreList = true) => new()
         {
             GameName = "Witcher",
-            VortexStagingPath = _staging,
-            GameRootPath = _game,
-            CustomFolders = [Path.Combine(_custom, "AddOns")],
+            VortexStagingPath = this.staging,
+            GameRootPath = this.game,
+            CustomFolders = [Path.Combine(this.custom, "AddOns")],
             UseIgnoreList = useIgnoreList
         };
 
@@ -88,7 +90,7 @@ namespace UniversalBackupTool.Tests
 
         private static readonly BackupOptions ConfigsOnly = new(false, true, false, false);
 
-        private AppSettings DefaultSettings() => AppSettings.Default(Path.Combine(_root, "drive")) with { VortexAppDataPath = _appData };
+        private AppSettings DefaultSettings() => AppSettings.Default(Path.Combine(this.root, "drive")) with { VortexAppDataPath = this.appData };
 
         /// <summary>
         /// Vanilla snapshot, then what a modded game folder gets afterwards: Vortex's files plus real leftovers and configs.
@@ -96,14 +98,14 @@ namespace UniversalBackupTool.Tests
         private async Task PrepareModdedGameFolderAsync(BackupProfile profile)
         {
             var snapshotService = new SnapshotService(new FileSystemProvider(), new FakeSafetyBackupService());
-            var baseline = await snapshotService.CreateSnapshotAsync(profile.Id, _game);
-            await new JsonSnapshotStore().SaveAsync(_paths.GetPaths().SnapshotsDirectory, baseline);
+            var baseline = await snapshotService.CreateSnapshotAsync(profile.Id, this.game);
+            await new JsonSnapshotStore().SaveAsync(this.paths.GetPaths().SnapshotsDirectory, baseline);
 
-            Write(_game, "Data/vortex.deployment.json", "{ game manifest }");
-            Write(_game, "Data/vortex.deployment.dinput.json", "{ per-type manifest }");
-            Write(_game, "backup/Launcher/cs/__folder_managed_by_vortex", "");
-            Write(_game, "user.ini", "config");
-            Write(_game, "SKSE/Plugins/plugin.ini", "generated by a mod at runtime");
+            Write(this.game, "Data/vortex.deployment.json", "{ game manifest }");
+            Write(this.game, "Data/vortex.deployment.dinput.json", "{ per-type manifest }");
+            Write(this.game, "backup/Launcher/cs/__folder_managed_by_vortex", "");
+            Write(this.game, "user.ini", "config");
+            Write(this.game, "SKSE/Plugins/plugin.ini", "generated by a mod at runtime");
         }
 
         /// <summary>
@@ -111,16 +113,20 @@ namespace UniversalBackupTool.Tests
         /// </summary>
         private async Task<List<string>> ArchivedPathsAsync(BackupBatchResult batch)
         {
-            var paths = new List<string>();
+            List<string> paths = [];
 
             foreach (var result in batch.Results)
             {
-                var manifest = (await _restore.ReadManifestAsync(result.BackupDirectory))!;
+                var manifest = (await this.restore.ReadManifestAsync(result.BackupDirectory))!;
 
                 foreach (var unit in manifest.Units)
                 {
                     using var zip = ZipFile.OpenRead(Path.Combine(result.BackupDirectory, unit.ArchiveRootRelativePath, unit.ArchiveFile));
-                    var prefix = unit.RelativeDestination.Length > 0 ? unit.RelativeDestination + "/" : string.Empty;
+                    var prefix = string.Empty;
+
+                    if (unit.RelativeDestination.Length > 0)
+                        prefix = unit.RelativeDestination + "/";
+
                     paths.AddRange(zip.Entries.Select(entry => $"{unit.Component}/{prefix}{entry.FullName}"));
                 }
             }
@@ -131,11 +137,11 @@ namespace UniversalBackupTool.Tests
         [Test]
         public void DefaultPatterns_MatchVortexFilesOnly()
         {
-            var filter = new IgnorePatternMatcher().Create(DefaultSettings().GlobalIgnorePatterns);
+            var filter = new IgnorePatternMatcher().Create(this.DefaultSettings().GlobalIgnorePatterns);
 
             Assert.Multiple(() =>
             {
-                Assert.That(DefaultSettings().GlobalIgnorePatterns, Is.EqualTo(new[] { "vortex.deployment*.json", "__folder_managed_by_vortex" }));
+                Assert.That(this.DefaultSettings().GlobalIgnorePatterns, Is.EqualTo(["vortex.deployment*.json", "__folder_managed_by_vortex"]));
                 Assert.That(filter.IsIgnored("vortex.deployment.json"), Is.True);
                 Assert.That(filter.IsIgnored("Data/vortex.deployment.json"), Is.True);
                 Assert.That(filter.IsIgnored("Data/vortex.deployment.dinput.json"), Is.True);
@@ -151,7 +157,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task SettingsWithoutDefaults_GetAllDefaultPatternsOnce()
         {
-            var settingsPath = _paths.GetPaths().SettingsFilePath;
+            var settingsPath = this.paths.GetPaths().SettingsFilePath;
             await File.WriteAllTextAsync(settingsPath, """{ "GoogleDriveBackupPath": "D:\\Backups", "GlobalIgnorePatterns": [ "*.log" ] }""");
             var store = new JsonSettingsStore();
 
@@ -159,7 +165,7 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(migrated.GlobalIgnorePatterns, Is.EqualTo(new[] { "*.log", "vortex.deployment*.json", "__folder_managed_by_vortex" }));
+                Assert.That(migrated.GlobalIgnorePatterns, Is.EqualTo(["*.log", "vortex.deployment*.json", "__folder_managed_by_vortex"]));
                 Assert.That(migrated.DefaultsVersion, Is.EqualTo(AppSettings.CurrentDefaultsVersion));
             });
 
@@ -167,31 +173,31 @@ namespace UniversalBackupTool.Tests
             await store.SaveAsync(settingsPath, migrated with { GlobalIgnorePatterns = ["*.log", "__folder_managed_by_vortex"] });
             var reloaded = await store.LoadAsync(settingsPath);
 
-            Assert.That(reloaded.GlobalIgnorePatterns, Is.EqualTo(new[] { "*.log", "__folder_managed_by_vortex" }));
+            Assert.That(reloaded.GlobalIgnorePatterns, Is.EqualTo(["*.log", "__folder_managed_by_vortex"]));
         }
 
         [Test]
         public async Task SettingsFromDefaultsVersion1_OnlyGetTheNewerPattern()
         {
             // Version 1 already offered vortex.deployment*.json and the user removed it; only the version 2 pattern is added.
-            var settingsPath = _paths.GetPaths().SettingsFilePath;
+            var settingsPath = this.paths.GetPaths().SettingsFilePath;
             await File.WriteAllTextAsync(settingsPath, """{ "GoogleDriveBackupPath": "D:\\Backups", "GlobalIgnorePatterns": [ "*.log" ], "DefaultsVersion": 1 }""");
 
             var migrated = await new JsonSettingsStore().LoadAsync(settingsPath);
 
-            Assert.That(migrated.GlobalIgnorePatterns, Is.EqualTo(new[] { "*.log", "__folder_managed_by_vortex" }));
+            Assert.That(migrated.GlobalIgnorePatterns, Is.EqualTo(["*.log", "__folder_managed_by_vortex"]));
         }
 
         [Test]
         public async Task Backup_StagingAppDataAndCustomPaths_AreBackedUpCompletely()
         {
-            var batch = await _runner.RunBackupAsync([CreateProfile()], new BackupOptions(true, false, true, true), DefaultSettings());
-            var archived = await ArchivedPathsAsync(batch);
+            var batch = await this.runner.RunBackupAsync([this.CreateProfile()], new BackupOptions(true, false, true, true), this.DefaultSettings());
+            var archived = await this.ArchivedPathsAsync(batch);
 
             Assert.Multiple(() =>
             {
-                Assert.That(archived, Is.SupersetOf(new[]
-                {
+                Assert.That(archived, Is.SupersetOf(
+                [
                     "StagingFolders/vortex.deployment.json",
                     "StagingFolders/__folder_managed_by_vortex",
                     "StagingFolders/ModA/plugin.esp",
@@ -200,7 +206,7 @@ namespace UniversalBackupTool.Tests
                     "VortexAppData/vortex.deployment.json",
                     "CustomFolders/addon.lua",
                     "CustomFolders/vortex.deployment.json"
-                }));
+                ]));
                 Assert.That(batch.Results.Sum(result => result.IgnoredFiles), Is.Zero);
             });
         }
@@ -208,17 +214,17 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Backup_GameConfigs_SkipVortexFiles_AndKeepRealLeftoversAndConfigs()
         {
-            var profile = CreateProfile();
-            await PrepareModdedGameFolderAsync(profile);
+            var profile = this.CreateProfile();
+            await this.PrepareModdedGameFolderAsync(profile);
 
-            var batch = await _runner.RunBackupAsync([profile], AllComponents, DefaultSettings());
-            var archived = await ArchivedPathsAsync(batch);
+            var batch = await this.runner.RunBackupAsync([profile], AllComponents, this.DefaultSettings());
+            var archived = await this.ArchivedPathsAsync(batch);
             var configs = archived.Where(path => path.StartsWith("GameConfigs/", StringComparison.Ordinal)).ToList();
             var configsResult = batch.Results.Single(result => result.IgnoredFiles > 0);
 
             Assert.Multiple(() =>
             {
-                Assert.That(configs, Is.EquivalentTo(new[] { "GameConfigs/user.ini", "GameConfigs/SKSE/Plugins/plugin.ini" }));
+                Assert.That(configs, Is.EquivalentTo(["GameConfigs/user.ini", "GameConfigs/SKSE/Plugins/plugin.ini"]));
                 Assert.That(configsResult.IgnoredFiles, Is.EqualTo(3));
                 Assert.That(configsResult.IgnoredExamples, Has.Some.EqualTo("Data/vortex.deployment.json"));
                 Assert.That(archived, Does.Contain("StagingFolders/__folder_managed_by_vortex"), "staging keeps Vortex's marker");
@@ -228,11 +234,11 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Backup_GameConfigs_ProfileWithoutIgnoreList_KeepsVortexFiles()
         {
-            var profile = CreateProfile(useIgnoreList: false);
-            await PrepareModdedGameFolderAsync(profile);
+            var profile = this.CreateProfile(useIgnoreList: false);
+            await this.PrepareModdedGameFolderAsync(profile);
 
-            var batch = await _runner.RunBackupAsync([profile], ConfigsOnly, DefaultSettings());
-            var archived = await ArchivedPathsAsync(batch);
+            var batch = await this.runner.RunBackupAsync([profile], ConfigsOnly, this.DefaultSettings());
+            var archived = await this.ArchivedPathsAsync(batch);
 
             Assert.Multiple(() =>
             {
@@ -246,100 +252,98 @@ namespace UniversalBackupTool.Tests
         public async Task Restore_SkipsIgnoredGameConfigs_ButRestoresOtherComponentsCompletely()
         {
             // Backups made without the patterns contain Vortex files in every component.
-            var profile = CreateProfile(useIgnoreList: false);
-            await PrepareModdedGameFolderAsync(profile);
-            var oldSettings = DefaultSettings() with { GlobalIgnorePatterns = [] };
-            var batch = await _runner.RunBackupAsync([profile], new BackupOptions(true, true, false, false), oldSettings);
+            var profile = this.CreateProfile(useIgnoreList: false);
+            await this.PrepareModdedGameFolderAsync(profile);
+            var oldSettings = this.DefaultSettings() with { GlobalIgnorePatterns = [] };
+            var batch = await this.runner.RunBackupAsync([profile], new BackupOptions(true, true, false, false), oldSettings);
 
-            Directory.Delete(_staging, recursive: true);
-            Directory.Delete(_game, recursive: true);
+            Directory.Delete(this.staging, recursive: true);
+            Directory.Delete(this.game, recursive: true);
 
             var ignored = 0;
 
             foreach (var result in batch.Results)
             {
-                var manifest = (await _restore.ReadManifestAsync(result.BackupDirectory))!;
-                var plan = _restore.BuildPlan(manifest, [profile], [BackupComponent.StagingFolders, BackupComponent.GameConfigs]);
-                var restored = await _restore.RestoreAsync(result.BackupDirectory, plan, ignorePatterns: DefaultSettings().GlobalIgnorePatterns);
+                var manifest = (await this.restore.ReadManifestAsync(result.BackupDirectory))!;
+                var plan = this.restore.BuildPlan(manifest, [profile], [BackupComponent.StagingFolders, BackupComponent.GameConfigs]);
+                var restored = await this.restore.RestoreAsync(result.BackupDirectory, plan, ignorePatterns: this.DefaultSettings().GlobalIgnorePatterns);
                 ignored += restored.IgnoredFiles;
             }
 
             Assert.Multiple(() =>
             {
                 Assert.That(ignored, Is.EqualTo(3));
-                Assert.That(File.Exists(Path.Combine(_game, "user.ini")), Is.True);
-                Assert.That(File.Exists(Path.Combine(_game, "SKSE", "Plugins", "plugin.ini")), Is.True);
-                Assert.That(File.Exists(Path.Combine(_game, "Data", "vortex.deployment.json")), Is.False);
-                Assert.That(File.Exists(Path.Combine(_game, "backup", "Launcher", "cs", "__folder_managed_by_vortex")), Is.False);
-                Assert.That(File.Exists(Path.Combine(_staging, "vortex.deployment.json")), Is.True, "staging is restored completely");
-                Assert.That(File.Exists(Path.Combine(_staging, "__folder_managed_by_vortex")), Is.True);
+                Assert.That(File.Exists(Path.Combine(this.game, "user.ini")), Is.True);
+                Assert.That(File.Exists(Path.Combine(this.game, "SKSE", "Plugins", "plugin.ini")), Is.True);
+                Assert.That(File.Exists(Path.Combine(this.game, "Data", "vortex.deployment.json")), Is.False);
+                Assert.That(File.Exists(Path.Combine(this.game, "backup", "Launcher", "cs", "__folder_managed_by_vortex")), Is.False);
+                Assert.That(File.Exists(Path.Combine(this.staging, "vortex.deployment.json")), Is.True, "staging is restored completely");
+                Assert.That(File.Exists(Path.Combine(this.staging, "__folder_managed_by_vortex")), Is.True);
             });
         }
 
         [Test]
         public async Task Backup_GameConfigs_TakeOnlyNewFiles_ChangedGameFiles_AlsoTakeModifiedVanillaFiles()
         {
-            var profile = CreateProfile();
-            await PrepareModdedGameFolderAsync(profile);
+            var profile = this.CreateProfile();
+            await this.PrepareModdedGameFolderAsync(profile);
 
             // A reinstall, file verification or game update rewrites vanilla files after the snapshot.
-            Write(_game, "game.exe", "vanilla, rewritten by a reinstall");
+            Write(this.game, "game.exe", "vanilla, rewritten by a reinstall");
 
             var options = new BackupOptions(false, true, false, false, IncludeGameChanges: true);
-            var batch = await _runner.RunBackupAsync([profile], options, DefaultSettings());
-            var archived = await ArchivedPathsAsync(batch);
+            var batch = await this.runner.RunBackupAsync([profile], options, this.DefaultSettings());
+            var archived = await this.ArchivedPathsAsync(batch);
 
             Assert.Multiple(() =>
             {
                 Assert.That(archived.Where(path => path.StartsWith("GameConfigs/", StringComparison.Ordinal)),
-                    Is.EquivalentTo(new[] { "GameConfigs/user.ini", "GameConfigs/SKSE/Plugins/plugin.ini" }));
+                    Is.EquivalentTo(["GameConfigs/user.ini", "GameConfigs/SKSE/Plugins/plugin.ini"]));
                 Assert.That(archived.Where(path => path.StartsWith("GameChanges/", StringComparison.Ordinal)),
-                    Is.EquivalentTo(new[] { "GameChanges/game.exe", "GameChanges/user.ini", "GameChanges/SKSE/Plugins/plugin.ini" }),
+                    Is.EquivalentTo(["GameChanges/game.exe", "GameChanges/user.ini", "GameChanges/SKSE/Plugins/plugin.ini"]),
                     "the ignore list filters Vortex's files from changed game files too");
-                Assert.That(batch.Results.Select(result => Path.GetFileName(Path.GetDirectoryName(result.BackupDirectory))),
-                    Is.EquivalentTo(new[] { "configs", "changes" }));
+                Assert.That(batch.Results.Select(result => Path.GetFileName(Path.GetDirectoryName(result.BackupDirectory))), Is.EquivalentTo(["configs", "changes"]));
             });
         }
 
         [Test]
         public async Task Restore_ChangedGameFiles_GoToTheGameFolder()
         {
-            var profile = CreateProfile();
-            await PrepareModdedGameFolderAsync(profile);
-            Write(_game, "game.exe", "patched vanilla");
+            var profile = this.CreateProfile();
+            await this.PrepareModdedGameFolderAsync(profile);
+            Write(this.game, "game.exe", "patched vanilla");
 
-            var batch = await _runner.RunBackupAsync([profile], new BackupOptions(false, false, false, false, IncludeGameChanges: true), DefaultSettings());
-            Directory.Delete(_game, recursive: true);
+            var batch = await this.runner.RunBackupAsync([profile], new BackupOptions(false, false, false, false, IncludeGameChanges: true), this.DefaultSettings());
+            Directory.Delete(this.game, recursive: true);
 
             var result = batch.Results.Single();
-            var manifest = (await _restore.ReadManifestAsync(result.BackupDirectory))!;
-            var plan = _restore.BuildPlan(manifest, [profile], [BackupComponent.GameChanges]);
-            await _restore.RestoreAsync(result.BackupDirectory, plan, ignorePatterns: DefaultSettings().GlobalIgnorePatterns);
+            var manifest = (await this.restore.ReadManifestAsync(result.BackupDirectory))!;
+            var plan = this.restore.BuildPlan(manifest, [profile], [BackupComponent.GameChanges]);
+            await this.restore.RestoreAsync(result.BackupDirectory, plan, ignorePatterns: this.DefaultSettings().GlobalIgnorePatterns);
 
             Assert.Multiple(() =>
             {
-                Assert.That(plan.Single().RootPath, Is.EqualTo(_game));
-                Assert.That(File.ReadAllText(Path.Combine(_game, "game.exe")), Is.EqualTo("patched vanilla"));
-                Assert.That(File.Exists(Path.Combine(_game, "user.ini")), Is.True);
+                Assert.That(plan.Single().RootPath, Is.EqualTo(this.game));
+                Assert.That(File.ReadAllText(Path.Combine(this.game, "game.exe")), Is.EqualTo("patched vanilla"));
+                Assert.That(File.Exists(Path.Combine(this.game, "user.ini")), Is.True);
             });
         }
 
         [Test]
         public async Task Purge_RemovesVortexFiles_RegardlessOfTheIgnoreList()
         {
-            var profile = CreateProfile();
-            await PrepareModdedGameFolderAsync(profile);
-            var baseline = (await new JsonSnapshotStore().LoadAsync(_paths.GetPaths().SnapshotsDirectory, profile.Id))!.Data;
+            var profile = this.CreateProfile();
+            await this.PrepareModdedGameFolderAsync(profile);
+            var baseline = (await new JsonSnapshotStore().LoadAsync(this.paths.GetPaths().SnapshotsDirectory, profile.Id))!.Data;
 
-            var result = await new SnapshotService(new FileSystemProvider(), new FakeSafetyBackupService())
-                .PurgeUnregisteredFilesAsync(_game, baseline);
+            var result = await new SnapshotService(new FileSystemProvider(), new FakeSafetyBackupService()).PurgeUnregisteredFilesAsync(this.game, baseline);
 
             Assert.Multiple(() =>
             {
-                Assert.That(File.Exists(Path.Combine(_game, "Data", "vortex.deployment.json")), Is.False);
-                Assert.That(File.Exists(Path.Combine(_game, "backup", "Launcher", "cs", "__folder_managed_by_vortex")), Is.False);
-                Assert.That(File.Exists(Path.Combine(_game, "user.ini")), Is.False);
-                Assert.That(File.Exists(Path.Combine(_game, "game.exe")), Is.True);
+                Assert.That(File.Exists(Path.Combine(this.game, "Data", "vortex.deployment.json")), Is.False);
+                Assert.That(File.Exists(Path.Combine(this.game, "backup", "Launcher", "cs", "__folder_managed_by_vortex")), Is.False);
+                Assert.That(File.Exists(Path.Combine(this.game, "user.ini")), Is.False);
+                Assert.That(File.Exists(Path.Combine(this.game, "game.exe")), Is.True);
                 Assert.That(result.FilesDeleted, Is.EqualTo(5));
             });
         }

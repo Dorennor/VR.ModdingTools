@@ -9,23 +9,23 @@ namespace UniversalBackupTool.UI.Views
 {
     public partial class RestorePage : Page
     {
-        private readonly RestoreViewModel _viewModel;
+        private readonly RestoreViewModel viewModel;
 
         public RestorePage(RestoreViewModel viewModel)
         {
-            _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+            this.viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
 
-            DataContext = _viewModel;
+            this.DataContext = this.viewModel;
 
-            InitializeComponent();
+            this.InitializeComponent();
 
-            Loaded += OnLoaded;
-            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            Loaded += this.OnLoaded;
+            this.viewModel.PropertyChanged += this.OnViewModelPropertyChanged;
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
         {
-            await _viewModel.LoadCommand.ExecuteAsync(null);
+            await this.viewModel.LoadCommand.ExecuteAsync(null);
         }
 
         /// <summary>
@@ -34,8 +34,8 @@ namespace UniversalBackupTool.UI.Views
         /// </summary>
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(RestoreViewModel.RestoreFolderPath) && _viewModel.RestoreFolderPath is not null)
-                Dispatcher.InvokeAsync(() => RestoreOptionsPanel.BringIntoView(), DispatcherPriority.Loaded);
+            if (e.PropertyName == nameof(RestoreViewModel.RestoreFolderPath) && this.viewModel.RestoreFolderPath is not null)
+                this.Dispatcher.InvokeAsync(() => this.RestoreOptionsPanel.BringIntoView(), DispatcherPriority.Loaded);
         }
     }
 }

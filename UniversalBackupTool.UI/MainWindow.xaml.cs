@@ -12,31 +12,31 @@ namespace UniversalBackupTool.UI
 {
     public partial class MainWindow : FluentWindow
     {
-        private readonly MainViewModel _viewModel;
+        private readonly MainViewModel viewModel;
 
         public MainWindow(MainViewModel viewModel, INavigationViewPageProvider pageProvider)
         {
-            _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+            this.viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
             ArgumentNullException.ThrowIfNull(pageProvider);
 
-            DataContext = _viewModel;
+            this.DataContext = this.viewModel;
 
-            InitializeComponent();
+            this.InitializeComponent();
 
-            RootNavigation.SetPageProviderService(pageProvider);
+            this.RootNavigation.SetPageProviderService(pageProvider);
 
-            FitInitialSizeToScreen();
+            this.FitInitialSizeToScreen();
 
-            Loaded += OnLoaded;
-            SizeChanged += (_, e) => UpdateNavigationPane(e.NewSize.Width);
-            RootNavigation.SizeChanged += (_, _) => ApplyOutputHeight();
-            Closing += OnClosing;
-            _viewModel.CloseRequested += (_, _) => Dispatcher.BeginInvoke(Close);
-            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            Loaded += this.OnLoaded;
+            SizeChanged += (_, e) => this.UpdateNavigationPane(e.NewSize.Width);
+            this.RootNavigation.SizeChanged += (_, _) => this.ApplyOutputHeight();
+            Closing += this.OnClosing;
+            this.viewModel.CloseRequested += (_, _) => this.Dispatcher.BeginInvoke(this.Close);
+            this.viewModel.PropertyChanged += this.OnViewModelPropertyChanged;
 
             // Pages must end right above the docked Output/status bar instead of being covered by it.
-            BottomDock.SizeChanged += (_, _) => UpdatePageAreaMargin();
-            RootNavigation.Loaded += (_, _) => UpdatePageAreaMargin();
+            this.BottomDock.SizeChanged += (_, _) => this.UpdatePageAreaMargin();
+            this.RootNavigation.Loaded += (_, _) => this.UpdatePageAreaMargin();
         }
 
         /// <summary>
@@ -45,13 +45,13 @@ namespace UniversalBackupTool.UI
         /// </summary>
         private void UpdatePageAreaMargin()
         {
-            _pagePresenter ??= FindVisualChild<NavigationViewContentPresenter>(RootNavigation);
+            this.pagePresenter ??= FindVisualChild<NavigationViewContentPresenter>(this.RootNavigation);
 
-            if (_pagePresenter is not null)
-                _pagePresenter.Margin = new Thickness(0, 0, 0, BottomDock.ActualHeight);
+            if (this.pagePresenter is not null)
+                this.pagePresenter.Margin = new Thickness(0, 0, 0, this.BottomDock.ActualHeight);
         }
 
-        private NavigationViewContentPresenter? _pagePresenter;
+        private NavigationViewContentPresenter? pagePresenter;
 
         private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject
         {
@@ -76,8 +76,8 @@ namespace UniversalBackupTool.UI
         {
             var workArea = SystemParameters.WorkArea;
 
-            Width = Math.Min(Width, workArea.Width * MaxInitialScreenShare);
-            Height = Math.Min(Height, workArea.Height * MaxInitialScreenShare);
+            this.Width = Math.Min(this.Width, workArea.Width * MaxInitialScreenShare);
+            this.Height = Math.Min(this.Height, workArea.Height * MaxInitialScreenShare);
         }
 
         /// <summary>Below this width the navigation pane shrinks to icons, whose names are then shown as tooltips.</summary>
@@ -85,9 +85,9 @@ namespace UniversalBackupTool.UI
         {
             var isOpen = windowWidth >= MinWidthForOpenPane;
 
-            RootNavigation.IsPaneOpen = isOpen;
+            this.RootNavigation.IsPaneOpen = isOpen;
 
-            foreach (var item in RootNavigation.MenuItems.Cast<object>().Concat(RootNavigation.FooterMenuItems.Cast<object>()).OfType<DependencyObject>())
+            foreach (var item in this.RootNavigation.MenuItems.Cast<object>().Concat(this.RootNavigation.FooterMenuItems.Cast<object>()).OfType<DependencyObject>())
                 System.Windows.Controls.ToolTipService.SetIsEnabled(item, !isOpen);
         }
 
@@ -100,19 +100,19 @@ namespace UniversalBackupTool.UI
         private const double BottomDockChromeHeight = 34;
 
         /// <summary>The height the user chose; the panel is shown smaller while the window is too short for it.</summary>
-        private double _outputHeight = 170;
+        private double outputHeight = 170;
 
-        private double MaxOutputHeight => Math.Max(MinOutputHeight, RootNavigation.ActualHeight - MinPageHeight - BottomDockChromeHeight);
+        private double MaxOutputHeight => Math.Max(MinOutputHeight, this.RootNavigation.ActualHeight - MinPageHeight - BottomDockChromeHeight);
 
         private void ApplyOutputHeight()
         {
-            OutputPanel.Height = Math.Min(_outputHeight, MaxOutputHeight);
+            this.OutputPanel.Height = Math.Min(this.outputHeight, this.MaxOutputHeight);
         }
 
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(MainViewModel.IsOutputVisible))
-                UpdateOutputVisibility();
+                this.UpdateOutputVisibility();
         }
 
         /// <summary>
@@ -120,41 +120,44 @@ namespace UniversalBackupTool.UI
         /// </summary>
         private void UpdateOutputVisibility()
         {
-            var visible = _viewModel.IsOutputVisible;
+            var visibility = Visibility.Collapsed;
 
-            OutputPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-            OutputResizeGrip.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-            ApplyOutputHeight();
+            if (this.viewModel.IsOutputVisible)
+                visibility = Visibility.Visible;
+
+            this.OutputPanel.Visibility = visibility;
+            this.OutputResizeGrip.Visibility = visibility;
+            this.ApplyOutputHeight();
         }
 
         private void OnOutputResizeGripDragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
         {
-            _outputHeight = Math.Clamp(OutputPanel.Height - e.VerticalChange, MinOutputHeight, MaxOutputHeight);
-            ApplyOutputHeight();
+            this.outputHeight = Math.Clamp(this.OutputPanel.Height - e.VerticalChange, MinOutputHeight, this.MaxOutputHeight);
+            this.ApplyOutputHeight();
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
         {
-            RootNavigation.Navigate(typeof(DashboardPage));
+            this.RootNavigation.Navigate(typeof(DashboardPage));
 
-            await _viewModel.InitializeCommand.ExecuteAsync(null);
+            await this.viewModel.InitializeCommand.ExecuteAsync(null);
         }
 
         private void OnClosing(object? sender, CancelEventArgs e)
         {
             // A running backup/restore/purge is cancelled first so it can clean up its temporary files.
-            if (!_viewModel.TryPrepareClose())
+            if (!this.viewModel.TryPrepareClose())
                 e.Cancel = true;
         }
 
         private void OnCopyAllOutputClick(object sender, RoutedEventArgs e)
         {
-            OutputListBehavior.CopyToClipboard(_viewModel.OutputEntries);
+            OutputListBehavior.CopyToClipboard(this.viewModel.OutputEntries);
         }
 
         private void OnOpenLogsFolderClick(object sender, RoutedEventArgs e)
         {
-            var folder = _viewModel.LogsDirectory;
+            var folder = this.viewModel.LogsDirectory;
             System.IO.Directory.CreateDirectory(folder);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
         }

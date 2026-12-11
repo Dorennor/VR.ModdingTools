@@ -16,56 +16,54 @@ namespace UniversalBackupTool.UI.Controls
 
         private const double MinTextWidth = 260;
 
-        private FrameworkElement? _contentHost;
+        private FrameworkElement? contentHost;
 
         private static readonly DependencyPropertyKey IsAutoStackedPropertyKey =
             DependencyProperty.RegisterReadOnly(nameof(IsAutoStacked), typeof(bool), typeof(SettingsCard), new PropertyMetadata(false));
 
         public static readonly DependencyProperty IsAutoStackedProperty = IsAutoStackedPropertyKey.DependencyProperty;
 
-        public static readonly DependencyProperty HeaderProperty =
-            DependencyProperty.Register(nameof(Header), typeof(string), typeof(SettingsCard), new PropertyMetadata(null));
+        public static readonly DependencyProperty HeaderProperty = DependencyProperty.Register(nameof(Header), typeof(string), typeof(SettingsCard), new PropertyMetadata(null));
 
         public static readonly DependencyProperty DescriptionProperty =
             DependencyProperty.Register(nameof(Description), typeof(string), typeof(SettingsCard), new PropertyMetadata(null));
 
-        public static readonly DependencyProperty IconProperty =
-            DependencyProperty.Register(nameof(Icon), typeof(object), typeof(SettingsCard), new PropertyMetadata(null));
+        public static readonly DependencyProperty IconProperty = DependencyProperty.Register(nameof(Icon), typeof(object), typeof(SettingsCard), new PropertyMetadata(null));
 
         public static readonly DependencyProperty IsStackedProperty =
             DependencyProperty.Register(nameof(IsStacked), typeof(bool), typeof(SettingsCard), new PropertyMetadata(false));
 
         public string? Header
         {
-            get => (string?)GetValue(HeaderProperty);
-            set => SetValue(HeaderProperty, value);
+            get => (string?)this.GetValue(HeaderProperty);
+            set => this.SetValue(HeaderProperty, value);
         }
 
         public string? Description
         {
-            get => (string?)GetValue(DescriptionProperty);
-            set => SetValue(DescriptionProperty, value);
+            get => (string?)this.GetValue(DescriptionProperty);
+            set => this.SetValue(DescriptionProperty, value);
         }
 
         public object? Icon
         {
-            get => GetValue(IconProperty);
-            set => SetValue(IconProperty, value);
+            get => this.GetValue(IconProperty);
+            set => this.SetValue(IconProperty, value);
         }
 
         public bool IsStacked
         {
-            get => (bool)GetValue(IsStackedProperty);
-            set => SetValue(IsStackedProperty, value);
+            get => (bool)this.GetValue(IsStackedProperty);
+            set => this.SetValue(IsStackedProperty, value);
         }
 
-        public bool IsAutoStacked => (bool)GetValue(IsAutoStackedProperty);
+        public bool IsAutoStacked => (bool)this.GetValue(IsAutoStackedProperty);
 
         public override void OnApplyTemplate()
         {
             base.OnApplyTemplate();
 
-            _contentHost = GetTemplateChild("ContentHost") as FrameworkElement;
+            this.contentHost = this.GetTemplateChild("ContentHost") as FrameworkElement;
         }
 
         protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
@@ -73,7 +71,7 @@ namespace UniversalBackupTool.UI.Controls
             base.OnRenderSizeChanged(sizeInfo);
 
             if (sizeInfo.WidthChanged)
-                UpdateAutoStacked(sizeInfo.NewSize.Width);
+                this.UpdateAutoStacked(sizeInfo.NewSize.Width);
         }
 
         /// <remarks>
@@ -82,12 +80,12 @@ namespace UniversalBackupTool.UI.Controls
         /// </remarks>
         private void UpdateAutoStacked(double cardWidth)
         {
-            if (_contentHost is null || IsStacked)
+            if (this.contentHost is null || this.IsStacked)
                 return;
 
-            var textWidth = cardWidth - CardChromeWidth - _contentHost.DesiredSize.Width;
+            var textWidth = cardWidth - CardChromeWidth - this.contentHost.DesiredSize.Width;
 
-            SetValue(IsAutoStackedPropertyKey, textWidth < MinTextWidth);
+            this.SetValue(IsAutoStackedPropertyKey, textWidth < MinTextWidth);
         }
     }
 }

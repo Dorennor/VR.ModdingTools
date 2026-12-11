@@ -1,29 +1,30 @@
 using UniversalBackupTool.Model.Models.Settings;
 using UniversalBackupTool.Service.Services.Settings;
+using UniversalBackupTool.Tests.Commons;
 
 namespace UniversalBackupTool.Tests
 {
     [TestFixture]
     public class PortableSettingsTests
     {
-        private string _root = string.Empty;
+        private string root = string.Empty;
 
         [SetUp]
-        public void SetUp() => _root = TestDirectoryFactory.CreateTemporaryDirectory();
+        public void SetUp() => this.root = TestDirectoryFactory.CreateTemporaryDirectory();
 
         [TearDown]
         public void TearDown()
         {
-            if (Directory.Exists(_root))
-                Directory.Delete(_root, recursive: true);
+            if (Directory.Exists(this.root))
+                Directory.Delete(this.root, recursive: true);
         }
 
         [Test]
         public async Task Settings_PathsInsideAppFolder_FollowTheFolderWhenItMoves()
         {
-            var oldApp = Path.Combine(_root, "OldLocation");
-            var newApp = Path.Combine(_root, "NewLocation");
-            var outside = Path.Combine(_root, "GoogleDrive", "Backups");
+            var oldApp = Path.Combine(this.root, "OldLocation");
+            var newApp = Path.Combine(this.root, "NewLocation");
+            var outside = Path.Combine(this.root, "GoogleDrive", "Backups");
             var store = new JsonSettingsStore();
 
             var settings = AppSettings.Default(outside) with { SafetyBackupPath = Path.Combine(oldApp, "SafetyBackups") };

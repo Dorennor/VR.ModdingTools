@@ -7,25 +7,25 @@ namespace UniversalBackupTool.UI.Views
 {
     public partial class DashboardPage : Page
     {
-        private readonly DashboardViewModel _viewModel;
+        private readonly DashboardViewModel viewModel;
 
         public DashboardPage(DashboardViewModel viewModel)
         {
-            _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+            this.viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
 
-            DataContext = _viewModel;
+            this.DataContext = this.viewModel;
 
-            InitializeComponent();
+            this.InitializeComponent();
 
-            Loaded += OnLoaded;
+            Loaded += this.OnLoaded;
 
             // The editor sits at the top of the page while the Edit buttons are on the profile cards further down.
-            _viewModel.EditorOpened += (_, _) => PageScrollViewer.ScrollToTop();
+            this.viewModel.EditorOpened += (_, _) => this.PageScrollViewer.ScrollToTop();
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
         {
-            await _viewModel.LoadCommand.ExecuteAsync(null);
+            await this.viewModel.LoadCommand.ExecuteAsync(null);
         }
     }
 }

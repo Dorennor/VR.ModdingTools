@@ -21,7 +21,7 @@ namespace UniversalBackupTool.Model.Models.Profiles
         // profiles.json files written before that still hold a VortexAppDataPath field: the settings migration reads it
         // once, it is ignored on load and dropped on the next save.
 
-        public List<string> CustomFolders { get; init; } = new();
+        public List<string> CustomFolders { get; init; } = [];
 
         public bool UseIgnoreList { get; init; } = true;
 
@@ -41,7 +41,12 @@ namespace UniversalBackupTool.Model.Models.Profiles
         /// <summary>
         /// The export folder, or null when this game takes no full game backup.
         /// </summary>
-        public string? GetFullGameExportFolder() =>
-            UseFullGameExportPath && !string.IsNullOrWhiteSpace(FullGameExportPath) ? FullGameExportPath.Trim() : null;
+        public string? GetFullGameExportFolder()
+        {
+            if (!this.UseFullGameExportPath || string.IsNullOrWhiteSpace(this.FullGameExportPath))
+                return null;
+
+            return this.FullGameExportPath.Trim();
+        }
     }
 }

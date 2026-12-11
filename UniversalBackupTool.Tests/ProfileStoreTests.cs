@@ -6,20 +6,20 @@ namespace UniversalBackupTool.Tests
     [TestFixture]
     public class ProfileStoreTests
     {
-        private string _tempDirectory = string.Empty;
+        private string tempDirectory = string.Empty;
 
         [SetUp]
         public void SetUp()
         {
-            _tempDirectory = Path.Combine(Path.GetTempPath(), "UBT_ProfileTests_" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(_tempDirectory);
+            this.tempDirectory = Path.Combine(Path.GetTempPath(), "UBT_ProfileTests_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(this.tempDirectory);
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (Directory.Exists(_tempDirectory))
-                Directory.Delete(_tempDirectory, recursive: true);
+            if (Directory.Exists(this.tempDirectory))
+                Directory.Delete(this.tempDirectory, recursive: true);
         }
 
         private static BackupProfile CreateProfile(string name = "Skyrim", string? staging = @"D:\Mods\skyrim", string? root = @"D:\Games\Skyrim", params string[] custom)
@@ -29,14 +29,14 @@ namespace UniversalBackupTool.Tests
                 GameName = name,
                 VortexStagingPath = staging,
                 GameRootPath = root,
-                CustomFolders = custom.ToList()
+                CustomFolders = [.. custom]
             };
         }
 
         [Test]
         public async Task Load_FileMissing_ReturnsEmptyList()
         {
-            var profiles = await new JsonProfileStore().LoadAsync(Path.Combine(_tempDirectory, "profiles.json"));
+            var profiles = await new JsonProfileStore().LoadAsync(Path.Combine(this.tempDirectory, "profiles.json"));
 
             Assert.That(profiles, Is.Empty);
         }
@@ -44,7 +44,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Load_FileMissing_DoesNotCreateFile()
         {
-            var path = Path.Combine(_tempDirectory, "profiles.json");
+            var path = Path.Combine(this.tempDirectory, "profiles.json");
 
             await new JsonProfileStore().LoadAsync(path);
 
@@ -67,7 +67,7 @@ namespace UniversalBackupTool.Tests
         public async Task SaveThenLoad_RoundTripsAllFields()
         {
             var store = new JsonProfileStore();
-            var path = Path.Combine(_tempDirectory, "profiles.json");
+            var path = Path.Combine(this.tempDirectory, "profiles.json");
             var original = CreateProfile("ESO", null, null, @"C:\Docs\Addons", @"C:\Docs\Other") with
             {
                 UseIgnoreList = false
@@ -82,7 +82,7 @@ namespace UniversalBackupTool.Tests
             Assert.That(profile.GameName, Is.EqualTo("ESO"));
             Assert.That(profile.VortexStagingPath, Is.Null);
             Assert.That(profile.GameRootPath, Is.Null);
-            Assert.That(profile.CustomFolders, Is.EqualTo(new[] { @"C:\Docs\Addons", @"C:\Docs\Other" }));
+            Assert.That(profile.CustomFolders, Is.EqualTo([@"C:\Docs\Addons", @"C:\Docs\Other"]));
             Assert.That(profile.UseIgnoreList, Is.False);
         }
 
@@ -90,7 +90,7 @@ namespace UniversalBackupTool.Tests
         public async Task Load_ProfilesWithTheOldPerProfileAppDataPath_StillLoad_AndSaveDropsIt()
         {
             var store = new JsonProfileStore();
-            var path = Path.Combine(_tempDirectory, "profiles.json");
+            var path = Path.Combine(this.tempDirectory, "profiles.json");
 
             // profiles.json as written by the version with a Vortex AppData folder per profile.
             await File.WriteAllTextAsync(path, """
@@ -125,7 +125,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Save_CreatesMissingDirectory()
         {
-            var path = Path.Combine(_tempDirectory, "nested", "deeper", "profiles.json");
+            var path = Path.Combine(this.tempDirectory, "nested", "deeper", "profiles.json");
 
             await new JsonProfileStore().SaveAsync(path, [CreateProfile()]);
 
@@ -136,14 +136,14 @@ namespace UniversalBackupTool.Tests
         public async Task Save_OverwritesExistingFile_AndLeavesNoTempFile()
         {
             var store = new JsonProfileStore();
-            var path = Path.Combine(_tempDirectory, "profiles.json");
+            var path = Path.Combine(this.tempDirectory, "profiles.json");
 
             await store.SaveAsync(path, [CreateProfile("First"), CreateProfile("Second")]);
             await store.SaveAsync(path, [CreateProfile("Only")]);
 
             var loaded = await store.LoadAsync(path);
 
-            Assert.That(loaded.Select(p => p.GameName), Is.EqualTo(new[] { "Only" }));
+            Assert.That(loaded.Select(p => p.GameName), Is.EqualTo(["Only"]));
             Assert.That(File.Exists(path + ".tmp"), Is.False);
         }
 
@@ -151,7 +151,7 @@ namespace UniversalBackupTool.Tests
         public async Task Save_EmptyList_LoadsAsEmpty()
         {
             var store = new JsonProfileStore();
-            var path = Path.Combine(_tempDirectory, "profiles.json");
+            var path = Path.Combine(this.tempDirectory, "profiles.json");
 
             await store.SaveAsync(path, []);
 
@@ -161,7 +161,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Load_JsonNull_ReturnsEmptyList()
         {
-            var path = Path.Combine(_tempDirectory, "profiles.json");
+            var path = Path.Combine(this.tempDirectory, "profiles.json");
             await File.WriteAllTextAsync(path, "null");
 
             Assert.That(await new JsonProfileStore().LoadAsync(path), Is.Empty);
@@ -171,13 +171,13 @@ namespace UniversalBackupTool.Tests
         public async Task Save_PreservesProfileOrder()
         {
             var store = new JsonProfileStore();
-            var path = Path.Combine(_tempDirectory, "profiles.json");
+            var path = Path.Combine(this.tempDirectory, "profiles.json");
 
             await store.SaveAsync(path, [CreateProfile("C"), CreateProfile("A"), CreateProfile("B")]);
 
             var loaded = await store.LoadAsync(path);
 
-            Assert.That(loaded.Select(p => p.GameName), Is.EqualTo(new[] { "C", "A", "B" }));
+            Assert.That(loaded.Select(p => p.GameName), Is.EqualTo(["C", "A", "B"]));
         }
     }
 }

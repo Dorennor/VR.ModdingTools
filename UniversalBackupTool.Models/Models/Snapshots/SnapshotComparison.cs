@@ -13,10 +13,7 @@ namespace UniversalBackupTool.Model.Models.Snapshots
     /// Files with new timestamps that were reported as modified without a content check because the baseline has no hash
     /// for them (snapshot created before content hashing, or the file could not be read at that time).
     /// </param>
-    public sealed record SnapshotComparison(
-        Dictionary<string, FileMetadata> Changes,
-        IReadOnlyList<FileMetadata> Reanchored,
-        int UnverifiedFiles)
+    public record SnapshotComparison(Dictionary<string, FileMetadata> Changes, IReadOnlyList<FileMetadata> Reanchored, int UnverifiedFiles)
     {
         /// <summary>
         /// Files at new paths with the content of a vanilla file. They stay in <see cref="Changes"/>: their new path can

@@ -14,13 +14,11 @@ namespace UniversalBackupTool.UI.Helpers
         private const double MinListHeight = 200;
 
         public static readonly DependencyProperty TrackPageSizeProperty =
-            DependencyProperty.RegisterAttached("TrackPageSize", typeof(bool), typeof(AdaptiveLayout),
-                new PropertyMetadata(false, OnTrackPageSizeChanged));
+            DependencyProperty.RegisterAttached("TrackPageSize", typeof(bool), typeof(AdaptiveLayout), new PropertyMetadata(false, OnTrackPageSizeChanged));
 
         /// <summary>True when the page is too narrow for its usual margins and for commands next to the title.</summary>
         public static readonly DependencyProperty IsNarrowProperty =
-            DependencyProperty.RegisterAttached("IsNarrow", typeof(bool), typeof(AdaptiveLayout),
-                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+            DependencyProperty.RegisterAttached("IsNarrow", typeof(bool), typeof(AdaptiveLayout), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
 
         /// <summary>Maximum height of a list with its own scroll area inside a page: a share of the page height.</summary>
         public static readonly DependencyProperty ListMaxHeightProperty =

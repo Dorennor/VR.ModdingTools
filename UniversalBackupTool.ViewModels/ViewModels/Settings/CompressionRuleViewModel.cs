@@ -6,7 +6,7 @@ using UniversalBackupTool.Model.Models.Settings;
 
 namespace UniversalBackupTool.ViewModel.ViewModels.Settings
 {
-    public sealed partial class CompressionRuleViewModel : ObservableObject
+    public partial class CompressionRuleViewModel : ObservableObject
     {
         private const long BytesInMegabyte = 1024L * 1024L;
 
@@ -22,28 +22,30 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Settings
         {
             ArgumentNullException.ThrowIfNull(rule);
 
-            IsUnlimited = rule.MaxSizeBytes == long.MaxValue;
-            _maxSizeMegabytes = IsUnlimited ? 0 : (double)rule.MaxSizeBytes / BytesInMegabyte;
-            _level = rule.CompressionLevel;
+            this.IsUnlimited = rule.MaxSizeBytes == long.MaxValue;
+
+            if (!this.IsUnlimited)
+                this.MaxSizeMegabytes = (double)rule.MaxSizeBytes / BytesInMegabyte;
+
+            this.Level = rule.CompressionLevel;
         }
 
         public bool IsUnlimited { get; }
 
         [ObservableProperty]
-        private double _maxSizeMegabytes;
+        public partial double MaxSizeMegabytes { get; set; }
 
         [ObservableProperty]
-        private CompressionLevel _level;
+        public partial CompressionLevel Level { get; set; }
 
         public IReadOnlyList<CompressionLevelOption> Options => LevelOptions;
 
         public CompressionRule ToModel()
         {
-            var maxSizeBytes = IsUnlimited
-                ? long.MaxValue
-                : (long)Math.Round(MaxSizeMegabytes * BytesInMegabyte);
+            if (this.IsUnlimited)
+                return new CompressionRule(long.MaxValue, this.Level);
 
-            return new CompressionRule(maxSizeBytes, Level);
+            return new CompressionRule((long)Math.Round(this.MaxSizeMegabytes * BytesInMegabyte), this.Level);
         }
     }
 }

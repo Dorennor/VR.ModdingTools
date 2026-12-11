@@ -27,17 +27,51 @@ namespace UniversalBackupTool.Model.Models.Settings
         /// </summary>
         public bool CompactProfilesView { get; init; }
 
-        public string SafetyBackupPath { get; init; } = string.IsNullOrWhiteSpace(SafetyBackupPath)
-            ? Path.Combine(AppContext.BaseDirectory, "SafetyBackups")
-            : SafetyBackupPath;
+        public string SafetyBackupPath { get; init; } = DefaultSafetyBackupPathIfEmpty(SafetyBackupPath);
 
-        public int MaxPreservedBackupsPerGame { get; init; } = MaxPreservedBackupsPerGame < 1 ? 3 : MaxPreservedBackupsPerGame;
+        public int MaxPreservedBackupsPerGame { get; init; } = Math.Max(1, MaxPreservedBackupsPerGame);
 
         /// <summary>
         /// The Vortex AppData folder, shared by every game Vortex manages and backed up once per backup run. Settings files
         /// from before defaults version 3 get it from the profiles that had their own AppData path, else the usual folder.
         /// </summary>
         public string VortexAppDataPath { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Folder for the zip backups of the tool's own data (settings, profiles, vanilla snapshots). Empty means
+        /// <see cref="AppDataBackupFolderName"/> inside the backup destination.
+        /// </summary>
+        public string AppDataBackupPath { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Back up the tool's own data at startup when the last backup is at least <see cref="AppDataBackupIntervalDays"/> old
+        /// and the data changed since then. On by default: a vanilla snapshot cannot be recreated once mods are deployed.
+        /// </summary>
+        public bool AutoAppDataBackup { get; init; } = true;
+
+        public int AppDataBackupIntervalDays { get; init; } = 7;
+
+        /// <summary>
+        /// Newest app data backups kept in <see cref="AppDataBackupPath"/>; 0 keeps all.
+        /// </summary>
+        public int AppDataBackupKeepCount { get; init; } = 10;
+
+        public const string AppDataBackupFolderName = "#Universal Backup Tool#";
+
+        public string EffectiveAppDataBackupPath
+        {
+            get
+            {
+                if (!string.IsNullOrWhiteSpace(this.AppDataBackupPath))
+                    return this.AppDataBackupPath;
+
+                // Without a backup destination there is no folder: a bare folder name would land in the current directory.
+                if (string.IsNullOrWhiteSpace(this.GoogleDriveBackupPath))
+                    return string.Empty;
+
+                return Path.Combine(this.GoogleDriveBackupPath, AppDataBackupFolderName);
+            }
+        }
 
         /// <summary>
         /// Where Vortex keeps its data unless it was moved: %APPDATA%\Vortex.
@@ -51,7 +85,7 @@ namespace UniversalBackupTool.Model.Models.Settings
         /// deployment manifests (vortex.deployment.json, vortex.deployment.&lt;mod type&gt;.json) and
         /// __folder_managed_by_vortex markers. They are not mod leftovers or configs worth keeping.
         /// </summary>
-        public static IReadOnlyList<string> DefaultIgnorePatterns => VersionedDefaultIgnorePatterns.Select(item => item.Pattern).ToList();
+        public static IReadOnlyList<string> DefaultIgnorePatterns => [.. VersionedDefaultIgnorePatterns.Select(item => item.Pattern)];
 
         /// <summary>
         /// Each default with the defaults version that introduced it. An existing settings file only receives the patterns
@@ -86,14 +120,23 @@ namespace UniversalBackupTool.Model.Models.Settings
         /// <summary>
         /// <see cref="ParallelArchives"/>, or the number of CPU cores when it is not set.
         /// </summary>
-        public int EffectiveParallelArchives => ParallelArchives >= 1 ? ParallelArchives : DefaultParallelArchives;
+        public int EffectiveParallelArchives
+        {
+            get
+            {
+                if (this.ParallelArchives >= 1)
+                    return this.ParallelArchives;
+
+                return DefaultParallelArchives;
+            }
+        }
 
         /// <summary>
         /// The number of CPU cores (logical processors) the operating system reports.
         /// </summary>
         public static int DefaultParallelArchives => Math.Max(1, Environment.ProcessorCount);
 
-        public static IReadOnlyList<string> DefaultNoCompressionExtensions => VersionedDefaultNoCompressionExtensions.Select(item => item.Extension).ToList();
+        public static IReadOnlyList<string> DefaultNoCompressionExtensions => [.. VersionedDefaultNoCompressionExtensions.Select(item => item.Extension)];
 
         /// <summary>
         /// Like <see cref="VersionedDefaultIgnorePatterns"/>: an existing settings file only receives the extensions newer
@@ -128,7 +171,7 @@ namespace UniversalBackupTool.Model.Models.Settings
             if (string.IsNullOrEmpty(extension))
                 return false;
 
-            foreach (var entry in NoCompressionExtensions)
+            foreach (var entry in this.NoCompressionExtensions)
             {
                 if (string.Equals(NormalizeExtension(entry), extension, StringComparison.OrdinalIgnoreCase))
                     return true;
@@ -144,7 +187,18 @@ namespace UniversalBackupTool.Model.Models.Settings
         {
             var trimmed = (extension ?? string.Empty).Trim().TrimStart('*').Trim().ToLowerInvariant();
 
-            return trimmed.Length == 0 ? string.Empty : trimmed.StartsWith('.') ? trimmed : "." + trimmed;
+            if (trimmed.Length == 0 || trimmed.StartsWith('.'))
+                return trimmed;
+
+            return "." + trimmed;
+        }
+
+        private static string DefaultSafetyBackupPathIfEmpty(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return Path.Combine(AppContext.BaseDirectory, "SafetyBackups");
+
+            return path;
         }
 
         /// <summary>

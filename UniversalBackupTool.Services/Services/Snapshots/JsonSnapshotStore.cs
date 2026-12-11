@@ -1,11 +1,11 @@
 using System.Text.Json;
 
-using UniversalBackupTool.Interfaces.Snapshots;
+using UniversalBackupTool.Interface.Interfaces.Snapshots;
 using UniversalBackupTool.Model.Models.Snapshots;
 
 namespace UniversalBackupTool.Service.Services.Snapshots
 {
-    public sealed class JsonSnapshotStore : ISnapshotStore
+    public class JsonSnapshotStore : ISnapshotStore
     {
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
@@ -52,25 +52,19 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             var tempPath = filePath + ".tmp";
 
             await using (var stream = File.Create(tempPath))
-            {
                 await JsonSerializer.SerializeAsync(stream, snapshot, JsonOptions, cancellationToken);
-            }
 
             File.Move(tempPath, filePath, overwrite: true);
         }
 
-        public async Task UpdateEntriesAsync(
-            string snapshotsDirectory,
-            Guid profileId,
-            IReadOnlyCollection<FileMetadata> entries,
-            CancellationToken cancellationToken = default)
+        public async Task UpdateEntriesAsync(string snapshotsDirectory, Guid profileId, IReadOnlyCollection<FileMetadata> entries, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(entries);
 
             if (entries.Count == 0)
                 return;
 
-            var stored = await LoadAsync(snapshotsDirectory, profileId, cancellationToken);
+            var stored = await this.LoadAsync(snapshotsDirectory, profileId, cancellationToken);
 
             if (stored is null)
                 return;
@@ -90,7 +84,7 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             if (updated == 0)
                 return;
 
-            await SaveAsync(snapshotsDirectory, stored.Data, cancellationToken);
+            await this.SaveAsync(snapshotsDirectory, stored.Data, cancellationToken);
 
             // The file time is the snapshot's creation time shown to the user; an update must not make it look new.
             File.SetLastWriteTime(GetFilePath(snapshotsDirectory, profileId), stored.CreatedAt);

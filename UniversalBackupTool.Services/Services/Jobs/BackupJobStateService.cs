@@ -1,23 +1,23 @@
 using System.Text.Json;
 
 using UniversalBackupTool.Interface.Interfaces.Jobs;
-using UniversalBackupTool.Interfaces.Storage;
+using UniversalBackupTool.Interface.Interfaces.Storage;
 using UniversalBackupTool.Model.Models.Jobs;
 
 namespace UniversalBackupTool.Service.Services.Jobs
 {
-    public sealed class BackupJobStateService : IBackupJobStateService
+    public class BackupJobStateService : IBackupJobStateService
     {
         private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
 
-        private readonly string _jobFilePath;
+        private readonly string jobFilePath;
 
         /// <summary>
         /// Uses the default application folder (AppContext.BaseDirectory\Temp).
         /// </summary>
         public BackupJobStateService()
         {
-            _jobFilePath = Path.Combine(AppContext.BaseDirectory, "Temp", "active_backup_job.json");
+            this.jobFilePath = Path.Combine(AppContext.BaseDirectory, "Temp", "active_backup_job.json");
         }
 
         /// <summary>
@@ -26,25 +26,25 @@ namespace UniversalBackupTool.Service.Services.Jobs
         public BackupJobStateService(IAppStoragePathsProvider storagePathsProvider)
         {
             ArgumentNullException.ThrowIfNull(storagePathsProvider);
-            _jobFilePath = storagePathsProvider.GetPaths().ActiveBackupJobFilePath;
+            this.jobFilePath = storagePathsProvider.GetPaths().ActiveBackupJobFilePath;
         }
 
         public async Task SaveAsync(ActiveBackupJob activeBackupJob, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(activeBackupJob);
 
-            var directory = Path.GetDirectoryName(_jobFilePath);
+            var directory = Path.GetDirectoryName(this.jobFilePath);
 
             if (!string.IsNullOrEmpty(directory))
                 Directory.CreateDirectory(directory);
 
             // Write then replace, so a crash during the write never leaves a half-written job that Continue Backup needs.
-            var temporaryPath = _jobFilePath + ".tmp";
+            var temporaryPath = this.jobFilePath + ".tmp";
 
             await using (var stream = File.Create(temporaryPath))
                 await JsonSerializer.SerializeAsync(stream, activeBackupJob, JsonOptions, cancellationToken);
 
-            File.Move(temporaryPath, _jobFilePath, overwrite: true);
+            File.Move(temporaryPath, this.jobFilePath, overwrite: true);
         }
 
         public async Task<ActiveBackupJob?> LoadAsync(string filePath, CancellationToken cancellationToken = default)

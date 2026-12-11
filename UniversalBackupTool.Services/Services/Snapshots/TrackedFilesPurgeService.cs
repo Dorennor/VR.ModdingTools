@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 using UniversalBackupTool.Interface.Interfaces.Backups;
 using UniversalBackupTool.Interface.Interfaces.FileSystem;
-using UniversalBackupTool.Interfaces.Snapshots;
+using UniversalBackupTool.Interface.Interfaces.Snapshots;
 using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.FileSystem;
 using UniversalBackupTool.Model.Models.Profiles;
@@ -11,17 +11,17 @@ using UniversalBackupTool.Service.Services.Backups;
 
 namespace UniversalBackupTool.Service.Services.Snapshots
 {
-    public sealed class TrackedFilesPurgeService : ITrackedFilesPurgeService
+    public class TrackedFilesPurgeService : ITrackedFilesPurgeService
     {
         private static readonly BackupComponent[] TrackedComponents = [BackupComponent.GameChanges, BackupComponent.GameAdditions, BackupComponent.GameConfigs];
 
-        private readonly IFileSystemProvider _fileSystemProvider;
-        private readonly ISafetyBackupService _safetyBackupService;
+        private readonly IFileSystemProvider fileSystemProvider;
+        private readonly ISafetyBackupService safetyBackupService;
 
         public TrackedFilesPurgeService(IFileSystemProvider fileSystemProvider, ISafetyBackupService safetyBackupService)
         {
-            _fileSystemProvider = fileSystemProvider ?? throw new ArgumentNullException(nameof(fileSystemProvider));
-            _safetyBackupService = safetyBackupService ?? throw new ArgumentNullException(nameof(safetyBackupService));
+            this.fileSystemProvider = fileSystemProvider ?? throw new ArgumentNullException(nameof(fileSystemProvider));
+            this.safetyBackupService = safetyBackupService ?? throw new ArgumentNullException(nameof(safetyBackupService));
         }
 
         public async Task<TrackedPurgePlan> BuildPlanAsync(
@@ -37,7 +37,7 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
             ArgumentException.ThrowIfNullOrWhiteSpace(backupRoot);
 
-            var backups = new List<LocatedBackupManifest>();
+            List<LocatedBackupManifest> backups = [];
 
             foreach (var component in TrackedComponents)
             {
@@ -54,24 +54,19 @@ namespace UniversalBackupTool.Service.Services.Snapshots
                 return new TrackedPurgePlan(rootPath, backups, [], [], 0);
 
             // Not following links: what Vortex deployed shows up as link entries and is left to Vortex.
-            var entries = (await Task.Run(() => _fileSystemProvider.ScanWithoutFollowingLinks(rootPath, cancellationToken), cancellationToken))
+            var entries = (await Task.Run(() => this.fileSystemProvider.ScanWithoutFollowingLinks(rootPath, cancellationToken), cancellationToken))
                 .ToDictionary(entry => entry.RelativePath, StringComparer.OrdinalIgnoreCase);
             var vanillaFiles = new HashSet<string>(baselineSnapshot.Files.Keys.Select(path => path.Replace('\\', '/')), StringComparer.OrdinalIgnoreCase);
 
-            var present = trackedFiles
-                .Where(item => entries.ContainsKey(item.Key))
-                .OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            var toHash = present
-                .Where(item => entries[item.Key].Kind == FileEntryKind.File && !vanillaFiles.Contains(item.Key))
-                .ToList();
+            var present = trackedFiles.Where(item => entries.ContainsKey(item.Key)).OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase).ToList();
+            var toHash = present.Where(item => entries[item.Key].Kind == FileEntryKind.File && !vanillaFiles.Contains(item.Key)).ToList();
             var totalBytes = toHash.Sum(item => entries[item.Key].Length);
             var bytesDone = 0L;
             var filesDone = 0;
             var stopwatch = Stopwatch.StartNew();
             var lastReport = -1000L;
 
-            var files = new List<TrackedFile>();
+            List<TrackedFile> files = [];
 
             foreach (var (relativePath, versions) in present)
             {
@@ -111,13 +106,16 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             ArgumentNullException.ThrowIfNull(plan);
 
             var planned = plan.ToRemove.ToList();
-            var entries = planned.Count == 0
-                ? new Dictionary<string, ScannedEntry>(StringComparer.OrdinalIgnoreCase)
-                : (await Task.Run(() => _fileSystemProvider.ScanWithoutFollowingLinks(plan.RootPath, cancellationToken), cancellationToken))
-                    .ToDictionary(entry => entry.RelativePath, StringComparer.OrdinalIgnoreCase);
+            var entries = new Dictionary<string, ScannedEntry>(StringComparer.OrdinalIgnoreCase);
 
-            var kept = new List<string>();
-            var toDelete = new List<ScannedEntry>();
+            if (planned.Count > 0)
+            {
+                var scanned = await Task.Run(() => this.fileSystemProvider.ScanWithoutFollowingLinks(plan.RootPath, cancellationToken), cancellationToken);
+                entries = scanned.ToDictionary(entry => entry.RelativePath, StringComparer.OrdinalIgnoreCase);
+            }
+
+            List<string> kept = [];
+            List<ScannedEntry> toDelete = [];
 
             foreach (var file in planned)
             {
@@ -131,8 +129,8 @@ namespace UniversalBackupTool.Service.Services.Snapshots
                     kept.Add(file.RelativePath);
             }
 
-            var safetyBackupPath = await _safetyBackupService.CreateSafetyBackupAsync(
-                toDelete.Select(entry => new ArchiveFileItem(entry.FullPath, entry.RelativePath)).ToList(),
+            var safetyBackupPath = await this.safetyBackupService.CreateSafetyBackupAsync(
+                [.. toDelete.Select(entry => new ArchiveFileItem(entry.FullPath, entry.RelativePath))],
                 "pre-purge-tracked",
                 "Purge",
                 cancellationToken);
@@ -145,7 +143,7 @@ namespace UniversalBackupTool.Service.Services.Snapshots
 
                 try
                 {
-                    _fileSystemProvider.DeleteEntry(entry);
+                    this.fileSystemProvider.DeleteEntry(entry);
                     deleted++;
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -217,9 +215,10 @@ namespace UniversalBackupTool.Service.Services.Snapshots
             if (current is null)
                 return TrackedFileStatus.CannotVerify;
 
-            return hashed.Any(version => string.Equals(version.Sha256, current, StringComparison.OrdinalIgnoreCase))
-                ? TrackedFileStatus.Remove
-                : TrackedFileStatus.ChangedSinceBackup;
+            if (hashed.Any(version => string.Equals(version.Sha256, current, StringComparison.OrdinalIgnoreCase)))
+                return TrackedFileStatus.Remove;
+
+            return TrackedFileStatus.ChangedSinceBackup;
         }
 
         /// <summary>
@@ -269,9 +268,11 @@ namespace UniversalBackupTool.Service.Services.Snapshots
                 normalized = normalized[unit.EntryPrefix.Length..];
 
             var destination = unit.RelativeDestination.Replace('\\', '/').Trim('/');
-            var combined = destination.Length == 0 ? normalized : $"{destination}/{normalized}";
 
-            return combined.Trim('/');
+            if (destination.Length == 0)
+                return normalized.Trim('/');
+
+            return $"{destination}/{normalized}".Trim('/');
         }
     }
 }

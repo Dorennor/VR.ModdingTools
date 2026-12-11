@@ -144,7 +144,10 @@
                                             <ItemsControl ItemsSource="{Binding VisibleTargets}">
                                                 <ItemsControl.ItemsPanel>
                                                     <ItemsPanelTemplate>
-                                                        <controls:AdaptiveColumnsPanel ColumnSpacing="0" MaxColumns="8" MinColumnWidth="200" />
+                                                        <controls:AdaptiveColumnsPanel
+                                                            ColumnSpacing="0"
+                                                            MaxColumns="8"
+                                                            MinColumnWidth="200" />
                                                     </ItemsPanelTemplate>
                                                 </ItemsControl.ItemsPanel>
                                                 <ItemsControl.ItemTemplate>

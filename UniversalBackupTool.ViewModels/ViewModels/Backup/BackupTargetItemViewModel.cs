@@ -4,27 +4,27 @@ using UniversalBackupTool.Model.Models.Profiles;
 
 namespace UniversalBackupTool.ViewModel.ViewModels.Backup
 {
-    public sealed partial class BackupTargetItemViewModel : ObservableObject
+    public partial class BackupTargetItemViewModel : ObservableObject
     {
         public BackupTargetItemViewModel(BackupProfile profile, bool isSelected = false)
         {
-            Profile = profile ?? throw new ArgumentNullException(nameof(profile));
-            _isSelected = isSelected;
-            _presence = GamePresence.Unknown(profile.Id);
+            this.Profile = profile ?? throw new ArgumentNullException(nameof(profile));
+            this.IsSelected = isSelected;
+            this.Presence = GamePresence.Unknown(profile.Id);
         }
 
         public BackupProfile Profile { get; }
 
-        public string GameName => Profile.GameName;
+        public string GameName => this.Profile.GameName;
 
         [ObservableProperty]
-        private bool _isSelected;
+        public partial bool IsSelected { get; set; }
 
         /// <summary>
         /// False while games of the other section (Vortex / not Vortex) are selected; a backup never mixes the two.
         /// </summary>
         [ObservableProperty]
-        private bool _isSelectable = true;
+        public partial bool IsSelectable { get; set; } = true;
 
         /// <summary>
         /// What is on this PC of the game; decides its label and which components it can use.
@@ -32,28 +32,38 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Backup
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(DisplayName))]
         [NotifyPropertyChangedFor(nameof(IsDimmed))]
-        private GamePresence _presence;
+        public partial GamePresence Presence { get; set; }
 
         /// <summary>
         /// False while "Hide uninstalled games" hides this game.
         /// </summary>
         public bool IsListed { get; set; } = true;
 
-        public string DisplayName => Presence.IsInstalled
-            ? GameName
-            : Presence.HasStaging ? $"{GameName} (mods only)" : $"{GameName} (not installed)";
+        public string DisplayName
+        {
+            get
+            {
+                if (this.Presence.IsInstalled)
+                    return this.GameName;
+
+                if (this.Presence.HasStaging)
+                    return $"{this.GameName} (mods only)";
+
+                return $"{this.GameName} (not installed)";
+            }
+        }
 
         /// <summary>
         /// Dims the name of a game that is not installed and has no mods here. A "mods only" game can still be backed up.
         /// </summary>
-        public bool IsDimmed => !Presence.IsListed;
+        public bool IsDimmed => !this.Presence.IsListed;
 
-        public bool CanBackUpStaging => Presence.HasStaging;
+        public bool CanBackUpStaging => this.Presence.HasStaging;
 
-        public bool CanBackUpGameFolder => Presence.HasGameFolder;
+        public bool CanBackUpGameFolder => this.Presence.HasGameFolder;
 
-        public bool CanBackUpFullGame => Presence.HasGameFolder && Profile.GetFullGameExportFolder() is not null;
+        public bool CanBackUpFullGame => this.Presence.HasGameFolder && this.Profile.GetFullGameExportFolder() is not null;
 
-        public bool CanBackUpCustomPaths => Presence.HasCustomPaths;
+        public bool CanBackUpCustomPaths => this.Presence.HasCustomPaths;
     }
 }

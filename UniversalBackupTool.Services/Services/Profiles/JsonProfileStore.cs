@@ -5,7 +5,7 @@ using UniversalBackupTool.Model.Models.Profiles;
 
 namespace UniversalBackupTool.Service.Services.Profiles
 {
-    public sealed class JsonProfileStore : IProfileStore
+    public class JsonProfileStore : IProfileStore
     {
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
@@ -43,9 +43,7 @@ namespace UniversalBackupTool.Service.Services.Profiles
             var tempPath = filePath + ".tmp";
 
             await using (var stream = File.Create(tempPath))
-            {
                 await JsonSerializer.SerializeAsync(stream, profiles, JsonOptions, cancellationToken);
-            }
 
             File.Move(tempPath, filePath, overwrite: true);
         }

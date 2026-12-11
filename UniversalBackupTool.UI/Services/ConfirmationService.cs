@@ -7,7 +7,7 @@ using UniversalBackupTool.UI.Views;
 
 namespace UniversalBackupTool.UI.Services
 {
-    public sealed class ConfirmationService : IConfirmationService
+    public class ConfirmationService : IConfirmationService
     {
         private const int SwRestore = 9;
 

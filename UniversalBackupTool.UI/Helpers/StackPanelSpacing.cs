@@ -9,11 +9,7 @@ namespace UniversalBackupTool.UI.Helpers
     public static class StackPanelSpacing
     {
         public static readonly DependencyProperty SpacingProperty =
-            DependencyProperty.RegisterAttached(
-                "Spacing",
-                typeof(double),
-                typeof(StackPanelSpacing),
-                new PropertyMetadata(0d, OnSpacingChanged));
+            DependencyProperty.RegisterAttached("Spacing", typeof(double), typeof(StackPanelSpacing), new PropertyMetadata(0d, OnSpacingChanged));
 
         public static double GetSpacing(DependencyObject obj) => (double)obj.GetValue(SpacingProperty);
 
@@ -43,9 +39,10 @@ namespace UniversalBackupTool.UI.Helpers
 
                 var margin = child.Margin;
 
-                child.Margin = isVertical
-                    ? new Thickness(margin.Left, margin.Top, margin.Right, margin.Bottom + spacing)
-                    : new Thickness(margin.Left, margin.Top, margin.Right + spacing, margin.Bottom);
+                if (isVertical)
+                    child.Margin = new Thickness(margin.Left, margin.Top, margin.Right, margin.Bottom + spacing);
+                else
+                    child.Margin = new Thickness(margin.Left, margin.Top, margin.Right + spacing, margin.Bottom);
             }
         }
     }

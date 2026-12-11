@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Reflection;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -9,7 +10,7 @@ using UniversalBackupTool.Interface.Interfaces.Dialogs;
 using UniversalBackupTool.Interface.Interfaces.Jobs;
 using UniversalBackupTool.Interface.Interfaces.Operations;
 using UniversalBackupTool.Interface.Interfaces.Settings;
-using UniversalBackupTool.Interfaces.Storage;
+using UniversalBackupTool.Interface.Interfaces.Storage;
 using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.Jobs;
 using UniversalBackupTool.Model.Models.Operations;
@@ -18,21 +19,27 @@ using UniversalBackupTool.ViewModel.ViewModels.Base;
 
 namespace UniversalBackupTool.ViewModel.ViewModels.Main
 {
-    public sealed partial class MainViewModel : BasicViewModel
+    public partial class MainViewModel : BasicViewModel
     {
-        private readonly ISettingsStore _settingsStore;
-        private readonly IAppStoragePathsProvider _storagePathsProvider;
-        private readonly ISafetyBackupService _safetyBackupService;
-        private readonly IBackupJobStateService _backupJobStateService;
-        private readonly IConfirmationService _confirmationService;
-        private readonly IThemeService _themeService;
+        private const string ReadyText = "Ready";
+        private const string StartingText = "Starting...";
+        private const string Separator = "  ·  ";
 
-        private bool _closeRequested;
+        private readonly ISettingsStore settingsStore;
+        private readonly IAppStoragePathsProvider storagePathsProvider;
+        private readonly ISafetyBackupService safetyBackupService;
+        private readonly IAppDataBackupService appDataBackupService;
+        private readonly IBackupJobStateService backupJobStateService;
+        private readonly IConfirmationService confirmationService;
+        private readonly IThemeService themeService;
+
+        private bool closeRequested;
 
         public MainViewModel(
             ISettingsStore settingsStore,
             IAppStoragePathsProvider storagePathsProvider,
             ISafetyBackupService safetyBackupService,
+            IAppDataBackupService appDataBackupService,
             IBackupJobStateService backupJobStateService,
             IConfirmationService confirmationService,
             IThemeService themeService,
@@ -40,15 +47,16 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Main
             IOperationOutputService operationOutputService)
             : base(operationOutputService, operationCoordinator)
         {
-            _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
-            _storagePathsProvider = storagePathsProvider ?? throw new ArgumentNullException(nameof(storagePathsProvider));
-            _safetyBackupService = safetyBackupService ?? throw new ArgumentNullException(nameof(safetyBackupService));
-            _backupJobStateService = backupJobStateService ?? throw new ArgumentNullException(nameof(backupJobStateService));
-            _confirmationService = confirmationService ?? throw new ArgumentNullException(nameof(confirmationService));
-            _themeService = themeService ?? throw new ArgumentNullException(nameof(themeService));
+            this.settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
+            this.storagePathsProvider = storagePathsProvider ?? throw new ArgumentNullException(nameof(storagePathsProvider));
+            this.safetyBackupService = safetyBackupService ?? throw new ArgumentNullException(nameof(safetyBackupService));
+            this.appDataBackupService = appDataBackupService ?? throw new ArgumentNullException(nameof(appDataBackupService));
+            this.backupJobStateService = backupJobStateService ?? throw new ArgumentNullException(nameof(backupJobStateService));
+            this.confirmationService = confirmationService ?? throw new ArgumentNullException(nameof(confirmationService));
+            this.themeService = themeService ?? throw new ArgumentNullException(nameof(themeService));
 
-            OutputEntries = Output.Entries;
-            Coordinator.StateChanged += (_, _) => UpdateOperationState();
+            this.OutputEntries = this.Output.Entries;
+            this.Coordinator.StateChanged += (_, _) => this.UpdateOperationState();
         }
 
         /// <summary>
@@ -57,100 +65,129 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Main
         public event EventHandler? CloseRequested;
 
         [ObservableProperty]
-        private string _applicationTitle = "Universal Backup Tool";
+        public partial string ApplicationTitle { get; set; } = "Universal Backup Tool";
 
         [ObservableProperty]
-        private AppSettings? _settings;
+        public partial AppSettings? Settings { get; set; }
 
         [ObservableProperty]
-        private ActiveBackupJob? _pausedJob;
+        public partial ActiveBackupJob? PausedJob { get; set; }
 
         [ObservableProperty]
-        private bool _isOperationRunning;
+        public partial bool IsOperationRunning { get; set; }
 
         [ObservableProperty]
-        private string? _operationTitle;
+        public partial string? OperationTitle { get; set; }
 
         [ObservableProperty]
-        private double _progressPercent;
+        public partial double ProgressPercent { get; set; }
 
         [ObservableProperty]
-        private bool _isProgressIndeterminate;
+        public partial bool IsProgressIndeterminate { get; set; }
 
         [ObservableProperty]
-        private string? _progressText;
+        public partial string? ProgressText { get; set; }
 
         [ObservableProperty]
-        private string? _currentItemText;
+        public partial string? CurrentItemText { get; set; }
 
         [ObservableProperty]
-        private bool _isCancelling;
+        public partial bool IsCancelling { get; set; }
 
         /// <summary>
         /// Whether the Output tool window is shown. It opens automatically when an operation starts.
         /// </summary>
         [ObservableProperty]
-        private bool _isOutputVisible = true;
+        public partial bool IsOutputVisible { get; set; } = true;
 
         /// <summary>
         /// Left part of the status bar: "Ready" or the running operation and its current phase.
         /// </summary>
         [ObservableProperty]
-        private string _statusText = "Ready";
+        public partial string StatusText { get; set; } = ReadyText;
 
         [ObservableProperty]
-        private string? _progressPercentText;
+        public partial string? ProgressPercentText { get; set; }
 
         /// <summary>
         /// Files and bytes done of the running phase ("93 / 2,337 files · 230.9 MB / 1.2 GB"). Shown next to the progress
         /// bar, apart from <see cref="StatusText"/>, so a long phase text can never push it out of view.
         /// </summary>
         [ObservableProperty]
-        private string? _progressCountsText;
+        public partial string? ProgressCountsText { get; set; }
 
         /// <summary>
         /// Full status with counters and the current file; the status bar tooltip, as the phase text may be cut off.
         /// </summary>
         [ObservableProperty]
-        private string? _statusToolTip;
+        public partial string? StatusToolTip { get; set; }
 
         public ReadOnlyObservableCollection<OutputEntry> OutputEntries { get; }
 
-        public string LogsDirectory => _storagePathsProvider.GetPaths().LogsDirectory;
+        public string LogsDirectory => this.storagePathsProvider.GetPaths().LogsDirectory;
+
+        /// <summary>
+        /// The startup app data backup started by <see cref="InitializeCommand"/>; exposed so tests can wait for it.
+        /// </summary>
+        public Task AppDataBackupTask { get; private set; } = Task.CompletedTask;
 
         [RelayCommand]
-        private Task InitializeAsync() => RunBusyAsync(async () =>
-                                {
-                                    var paths = _storagePathsProvider.GetPaths();
+        private Task InitializeAsync()
+        {
+            return this.RunBusyAsync(async () =>
+            {
+                var paths = this.storagePathsProvider.GetPaths();
 
-                                    Settings = await _settingsStore.LoadAsync(paths.SettingsFilePath);
+                this.Settings = await this.settingsStore.LoadAsync(paths.SettingsFilePath);
 
-                                    _themeService.Apply(Settings.Theme);
+                this.themeService.Apply(this.Settings.Theme);
 
-                                    await _safetyBackupService.CleanupExpiredAsync(Settings);
+                await this.safetyBackupService.CleanupExpiredAsync(this.Settings);
 
-                                    var job = await _backupJobStateService.LoadAsync(paths.ActiveBackupJobFilePath);
+                var job = await this.backupJobStateService.LoadAsync(paths.ActiveBackupJobFilePath);
 
-                                    PausedJob = job is { IsCompleted: false } ? job : null;
+                if (job is { IsCompleted: false })
+                    this.PausedJob = job;
+                else
+                    this.PausedJob = null;
 
-                                    var version = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
-                                    ReportInfo($"Universal Backup Tool {version?.ToString(3)} started. Application data: {paths.BaseDirectory}");
+                var version = Assembly.GetEntryAssembly()?.GetName().Version;
+                this.ReportInfo($"Universal Backup Tool {version?.ToString(3)} started. Application data: {paths.BaseDirectory}");
 
-                                    if (PausedJob is not null)
-                                        ReportWarning($"A previous backup is incomplete ({PausedJob.FailedFiles.Count:N0} file(s) were in use). Open Backup and select Continue Backup.");
-                                });
+                if (this.PausedJob is not null)
+                    this.ReportWarning($"A previous backup is incomplete ({this.PausedJob.FailedFiles.Count:N0} file(s) were in use). Open Backup and select Continue Backup.");
+
+                // Runs in the background: the window is usable at once, and a missing backup drive only costs a warning.
+                this.AppDataBackupTask = this.BackupAppDataIfDueAsync(this.Settings);
+            });
+        }
+
+        private async Task BackupAppDataIfDueAsync(AppSettings settings)
+        {
+            try
+            {
+                var result = await Task.Run(() => this.appDataBackupService.BackupIfDueAsync(settings));
+
+                if (result.Outcome == AppDataBackupOutcome.Created)
+                    this.ReportInfo($"App data backed up automatically to {result.ArchivePath}.");
+            }
+            catch (Exception exception)
+            {
+                this.ReportWarning($"The automatic app data backup failed and is retried at the next start: {exception.Message}");
+            }
+        }
 
         [RelayCommand]
-        private void ClearOutput() => Output.Clear();
+        private void ClearOutput() => this.Output.Clear();
 
         [RelayCommand]
-        private void CancelOperation() => Coordinator.CancelCurrent();
+        private void CancelOperation() => this.Coordinator.CancelCurrent();
 
         [RelayCommand]
-        private void HideOutput() => IsOutputVisible = false;
+        private void HideOutput() => this.IsOutputVisible = false;
 
         [RelayCommand]
-        private void ToggleOutput() => IsOutputVisible = !IsOutputVisible;
+        private void ToggleOutput() => this.IsOutputVisible = !this.IsOutputVisible;
 
         /// <summary>
         /// Called when the window is closing. Returns true when it may close now. While an operation is running the user is
@@ -158,76 +195,102 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Main
         /// </summary>
         public bool TryPrepareClose()
         {
-            if (!Coordinator.IsOperationRunning)
+            if (!this.Coordinator.IsOperationRunning)
                 return true;
 
-            if (_closeRequested)
+            if (this.closeRequested)
                 return false;
 
-            var operationName = Coordinator.CurrentOperationName;
+            var operationName = this.Coordinator.CurrentOperationName;
 
-            if (!_confirmationService.Confirm(
-                    "Operation in progress",
-                    $"\"{operationName}\" is still running.\n\nCancel it and exit when it has stopped?"))
-            {
+            if (!this.confirmationService.Confirm("Operation in progress", $"\"{operationName}\" is still running.\n\nCancel it and exit when it has stopped?"))
                 return false;
-            }
 
             // The operation may have finished while the confirmation dialog was open.
-            if (!Coordinator.IsOperationRunning)
+            if (!this.Coordinator.IsOperationRunning)
                 return true;
 
-            _closeRequested = true;
-            ReportWarning($"Exit requested: waiting for \"{operationName}\" to stop.");
-            Coordinator.CancelCurrent();
+            this.closeRequested = true;
+            this.ReportWarning($"Exit requested: waiting for \"{operationName}\" to stop.");
+            this.Coordinator.CancelCurrent();
 
             return false;
         }
 
         private void UpdateOperationState()
         {
-            var wasRunning = IsOperationRunning;
+            var wasRunning = this.IsOperationRunning;
 
-            IsOperationRunning = Coordinator.IsOperationRunning;
-            OperationTitle = Coordinator.CurrentOperationName;
-            IsCancelling = Coordinator.IsCancellationRequested;
+            this.IsOperationRunning = this.Coordinator.IsOperationRunning;
+            this.OperationTitle = this.Coordinator.CurrentOperationName;
+            this.IsCancelling = this.Coordinator.IsCancellationRequested;
 
-            var progress = Coordinator.CurrentProgress;
-
-            if (!IsOperationRunning)
+            if (!this.IsOperationRunning)
             {
-                ProgressPercent = 0;
-                IsProgressIndeterminate = false;
-                ProgressText = null;
-                ProgressPercentText = null;
-                ProgressCountsText = null;
-                CurrentItemText = null;
-                StatusText = "Ready";
-                StatusToolTip = null;
+                this.ResetProgress();
 
-                if (_closeRequested)
-                    CloseRequested?.Invoke(this, EventArgs.Empty);
+                if (this.closeRequested)
+                    this.CloseRequested?.Invoke(this, EventArgs.Empty);
 
                 return;
             }
 
             if (!wasRunning)
-                IsOutputVisible = true;
+                this.IsOutputVisible = true;
 
-            IsProgressIndeterminate = progress is null || (progress.TotalBytes <= 0 && progress.TotalFiles <= 0);
-            ProgressPercent = progress is null ? 0 : progress.Fraction * 100;
-            ProgressPercentText = IsProgressIndeterminate ? null : $"{ProgressPercent:0}%";
-            ProgressCountsText = progress is null ? null : FormatCounts(progress);
-            ProgressText = progress is null
-                ? "Starting..."
-                : ProgressCountsText is null ? progress.Phase : $"{progress.Phase}: {ProgressCountsText}";
-            CurrentItemText = progress?.CurrentItem;
-            StatusText = IsCancelling
-                ? $"{OperationTitle}: cancelling..."
-                : $"{OperationTitle}  ·  {progress?.Phase ?? "Starting..."}";
-            StatusToolTip = CurrentItemText is null
-                ? $"{OperationTitle}  ·  {ProgressText}"
-                : $"{OperationTitle}  ·  {ProgressText}{Environment.NewLine}{CurrentItemText}";
+            this.ShowProgress(this.Coordinator.CurrentProgress);
+        }
+
+        private void ResetProgress()
+        {
+            this.ProgressPercent = 0;
+            this.IsProgressIndeterminate = false;
+            this.ProgressText = null;
+            this.ProgressPercentText = null;
+            this.ProgressCountsText = null;
+            this.CurrentItemText = null;
+            this.StatusText = ReadyText;
+            this.StatusToolTip = null;
+        }
+
+        private void ShowProgress(BackupProgress? progress)
+        {
+            if (progress is null)
+            {
+                this.IsProgressIndeterminate = true;
+                this.ProgressPercent = 0;
+                this.ProgressPercentText = null;
+                this.ProgressCountsText = null;
+                this.ProgressText = StartingText;
+                this.CurrentItemText = null;
+            }
+            else
+            {
+                this.IsProgressIndeterminate = progress.TotalBytes <= 0 && progress.TotalFiles <= 0;
+                this.ProgressPercent = progress.Fraction * 100;
+                this.ProgressPercentText = null;
+
+                if (!this.IsProgressIndeterminate)
+                    this.ProgressPercentText = $"{this.ProgressPercent:0}%";
+
+                this.ProgressCountsText = FormatCounts(progress);
+                this.ProgressText = progress.Phase;
+
+                if (this.ProgressCountsText is not null)
+                    this.ProgressText = $"{progress.Phase}: {this.ProgressCountsText}";
+
+                this.CurrentItemText = progress.CurrentItem;
+            }
+
+            if (this.IsCancelling)
+                this.StatusText = $"{this.OperationTitle}: cancelling...";
+            else
+                this.StatusText = $"{this.OperationTitle}{Separator}{progress?.Phase ?? StartingText}";
+
+            this.StatusToolTip = $"{this.OperationTitle}{Separator}{this.ProgressText}";
+
+            if (this.CurrentItemText is not null)
+                this.StatusToolTip += Environment.NewLine + this.CurrentItemText;
         }
 
         private static string? FormatCounts(BackupProgress progress)
@@ -235,7 +298,7 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Main
             if (progress.TotalBytes <= 0 && progress.TotalFiles <= 0)
                 return null;
 
-            var parts = new List<string>();
+            List<string> parts = [];
 
             if (progress.TotalFiles > 0)
                 parts.Add($"{progress.FilesProcessed:N0} / {progress.TotalFiles:N0} files");
@@ -243,7 +306,7 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Main
             if (progress.TotalBytes > 0)
                 parts.Add($"{FormatBytes(progress.BytesProcessed)} / {FormatBytes(progress.TotalBytes)}");
 
-            return string.Join("  ·  ", parts);
+            return string.Join(Separator, parts);
         }
 
         private static string FormatBytes(long bytes)

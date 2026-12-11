@@ -1,14 +1,25 @@
 namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
 {
-    public sealed record ProfilePathEntry(Guid ProfileId, string GameName, ProfilePathKind Kind, string Path)
+    public record ProfilePathEntry(Guid ProfileId, string GameName, ProfilePathKind Kind, string Path)
     {
-        public string KindLabel => Kind switch
+        public string KindLabel
         {
-            ProfilePathKind.VortexStaging => "Vortex staging",
-            ProfilePathKind.GameRoot => "Game root",
-            _ => "Custom path"
-        };
+            get
+            {
+                switch (this.Kind)
+                {
+                    case ProfilePathKind.VortexStaging:
+                        return "Vortex staging";
 
-        public string Display => $"{GameName} - {KindLabel}: {Path}";
+                    case ProfilePathKind.GameRoot:
+                        return "Game root";
+
+                    default:
+                        return "Custom path";
+                }
+            }
+        }
+
+        public string Display => $"{this.GameName} - {this.KindLabel}: {this.Path}";
     }
 }

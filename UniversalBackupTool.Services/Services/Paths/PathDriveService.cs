@@ -2,13 +2,13 @@ using UniversalBackupTool.Interface.Interfaces.Paths;
 
 namespace UniversalBackupTool.Service.Services.Paths
 {
-    public sealed class PathDriveService : IPathDriveService
+    public class PathDriveService : IPathDriveService
     {
-        private readonly ISystemPathsProvider _systemPathsProvider;
+        private readonly ISystemPathsProvider systemPathsProvider;
 
         public PathDriveService(ISystemPathsProvider systemPathsProvider)
         {
-            _systemPathsProvider = systemPathsProvider ?? throw new ArgumentNullException(nameof(systemPathsProvider));
+            this.systemPathsProvider = systemPathsProvider ?? throw new ArgumentNullException(nameof(systemPathsProvider));
         }
 
         public string? GetDrive(string? path)
@@ -24,7 +24,7 @@ namespace UniversalBackupTool.Service.Services.Paths
 
         public string ReplaceDrive(string path, string newDrive)
         {
-            if (GetDrive(path) is null)
+            if (this.GetDrive(path) is null)
                 throw new ArgumentException("Path does not start with a drive letter.", nameof(path));
 
             return ParseDrive(newDrive) + path[2..];
@@ -32,22 +32,26 @@ namespace UniversalBackupTool.Service.Services.Paths
 
         public IReadOnlyList<string> FindOnOtherDrives(string path)
         {
-            var currentDrive = GetDrive(path);
+            var currentDrive = this.GetDrive(path);
 
             if (currentDrive is null)
                 return [];
 
-            var rest = path.Length > 2 ? path[2..] : "\\";
-            var found = new List<string>();
+            var rest = "\\";
 
-            foreach (var drive in _systemPathsProvider.GetAvailableDrives().Select(ParseDrive).Distinct())
+            if (path.Length > 2)
+                rest = path[2..];
+
+            List<string> found = [];
+
+            foreach (var drive in this.systemPathsProvider.GetAvailableDrives().Select(ParseDrive).Distinct())
             {
                 if (string.Equals(drive, currentDrive, StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 var candidate = drive + rest;
 
-                if (_systemPathsProvider.PathExists(candidate))
+                if (this.systemPathsProvider.PathExists(candidate))
                     found.Add(candidate);
             }
 

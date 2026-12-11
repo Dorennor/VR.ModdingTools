@@ -1,6 +1,6 @@
 using UniversalBackupTool.Model.Models.Snapshots;
 
-namespace UniversalBackupTool.Interfaces.Snapshots
+namespace UniversalBackupTool.Interface.Interfaces.Snapshots
 {
     public interface ISnapshotStore
     {

@@ -140,8 +140,16 @@ Create a portable Windows backup tool primarily for Vortex modpacks, but flexibl
   - An unreadable manifest keeps its folder and skips unused-archive deletion for that run, with a warning.
   - `.pending` temp archives are never deleted by retention, so a discarded job's temp files stay until removed manually.
 - Safety backup retention compares UTC file times with UTC now; it previously mixed UTC and local time.
+- App data backup (added 2026-12-11, modelled on WolverineTool's profile backup; `IAppDataBackupService`/`AppDataBackupService`, tests in `AppDataBackupServiceTests.cs` and `AppDataBackupViewModelTests.cs`): the tool's own data, because vanilla snapshots cannot be recreated once mods are deployed.
+  - Content: `settings.json`, `profiles.json` and `Snapshots/**` (`*.tmp` skipped), plus `backup-info.json` (application, version, time, machine). Logs, Temp and SafetyBackups are not included.
+  - Archive: `UniversalBackupTool-data-<yyyy-MM-dd_HH-mm-ss>.zip`, written as `.<guid>.pending` and renamed when complete. Folder: `AppSettings.AppDataBackupPath`, empty = `<backup destination>\#Universal Backup Tool#` (`AppSettings.AppDataBackupFolderName`, `EffectiveAppDataBackupPath`); a path inside the app folder is stored relative like the other paths.
+  - Automatic: `AutoAppDataBackup` (default on), `AppDataBackupIntervalDays` (default 7, 1–365) and `AppDataBackupKeepCount` (default 10, 0 = keep all). `MainViewModel.InitializeAsync` runs `BackupIfDueAsync` in the background at every start. It is skipped when no folder is known (no backup destination and no app data folder, a fresh install: outcome `NoFolder`, never a bare folder name in the current directory), when the last backup is newer than the interval, or when nothing changed: a SHA-256 fingerprint over the relative names and contents of the files above. A failure only writes a warning to Output and is retried at the next start. The last time and fingerprint are in `app_data_backup.json` next to settings.json (`AppStoragePaths.AppDataBackupStateFilePath`), kept out of settings.json so saving it does not change the fingerprint. Pruning deletes only the oldest `UniversalBackupTool-data-*.zip` files beyond the keep count.
+  - Settings page, "App data backup" section: Back up now (uses the values on the page, saved or not; updates the state like an automatic backup), Export... (a zip anywhere; does not touch the automatic backup state), Import..., Open folder, the folder, the automatic switch with the interval and the keep count.
+  - Import: refuses a zip without our `backup-info.json` and any entry other than settings.json, profiles.json and `Snapshots/` (zip-slip paths too). It extracts to `Temp\AppDataRestore_<guid>`, makes a safety backup of the current files (`SafetyBackups`, "App data"), replaces them, swaps the Snapshots folder and restarts the app (`IShellService.RestartApplication`) after the operation scope has ended.
+- Installer (added 2026-12-11, modelled on WolverineTool's): `installer/UniversalBackupTool.iss` (Inno Setup 6, English and Ukrainian) and `installer/Build-Installer.ps1` (reads `<Version>` from Directory.Build.props, runs the Portable publish, then ISCC; output `dist\` or `-OutputDir`). Per-user install (`PrivilegesRequired=lowest`) because the app writes its data next to the .exe; default folder `D:\Programs\Universal Backup Tool`, else `%LOCALAPPDATA%\Programs\Universal Backup Tool`. Only the .exe is installed, plus a Start menu entry and an optional desktop shortcut (checked by default); uninstall leaves the data files. Fixed `AppId` `7F35E57A-4008-4D17-A862-82D17E4B4423`: keep it, or updates install side by side. Verified 2026-12-11 with a silent install and uninstall into a temporary folder. The older `UI/Scripts/Install.ps1`/`Uninstall.ps1` still work for a plain copy.
 - Paused job file: `BackupJobStateService` (DI constructor) saves to `AppStoragePaths.ActiveBackupJobFilePath`, the same path the app loads from. It writes via a temporary file and atomic replace; an unreadable job file loads as "no paused job".
-- Last checked 2026-11-01: solution build succeeded; 240 NUnit tests passed after the shared Vortex AppData change, Purge tracked files, the backup speed settings and the grouped backup picker. Realistic F5 testing with the user's Vortex data and large files remains necessary.
+- Last checked 2026-12-11 (app data backup and the code style cleanup): the build and the analyzer build (`dotnet build VR.ModdingTools.slnx --no-incremental -p:EnforceCodeStyleInBuild=true`) have no warnings; all 364 NUnit tests pass. The app was not run; F5 testing of the new Settings section is still open.
+- Earlier check 2026-11-01: solution build succeeded; 240 NUnit tests passed after the shared Vortex AppData change, Purge tracked files, the backup speed settings and the grouped backup picker. Realistic F5 testing with the user's Vortex data and large files remains necessary.
 
 ## Settled decisions — do not reopen without asking
 
@@ -172,7 +180,18 @@ Create a portable Windows backup tool primarily for Vortex modpacks, but flexibl
 
 ## Architecture and source map
 
-The solution is layered; keep logic in the existing layer and follow its interfaces/DI patterns. Project names/namespaces are singular in places—check actual project references rather than “cleaning them up.”
+The solution is layered; keep logic in the existing layer and follow its interfaces/DI patterns. Project folders are plural, assembly and root namespaces singular (`UniversalBackupTool.Services` builds `UniversalBackupTool.Service`); this is deliberate, do not rename projects. Every namespace is root namespace + folder, for example `UniversalBackupTool.Service.Services.Backups` (aligned 2026-12-11: `FileSystemProvider`/`NativeFileInfo` moved to `...Services.FileSystem`, `SafetyBackupService` to `...Services.Backups`, the snapshot and storage interfaces to `UniversalBackupTool.Interface.Interfaces.*`).
+
+Code conventions (applied to the whole solution 2026-12-11; `.editorconfig` enforces what an analyzer can):
+
+- Block-scoped namespaces; one type per file, named after the type. Helper types that used to be nested (`BackupJobRunner`'s `UnitPlan`, `ArchivePlan`, `ProgressTracker`, `CountingIgnoreFilter`..., `OperationScope`, `ProgressThrottle`, `OutputListState`...) are `internal` types in the owner's folder.
+- No `?:` ternaries and no switch expressions: if/else, early returns, classic `switch` statements or a small named helper.
+- Single-statement `if`/loops without braces, body on the next line; braced and braceless branches are never mixed in one chain; blank lines around block statements and before a `return` that follows several statements; lines up to about 180 characters.
+- Members qualified with `this.`; private fields camelCase without an underscore; constants and static readonly fields PascalCase.
+- No `sealed` by default and no primary constructors on classes: explicit constructors with readonly fields. Disposable classes use `Dispose()` → `protected virtual Dispose(bool)` + `GC.SuppressFinalize(this)`.
+- `[ObservableProperty]` on C# 14 partial properties (`public partial T Name { get; set; } = value;`), not on fields.
+- Collection expressions (`[]`, `[.. items]`) and target-typed `new()`; usings ordered System, Microsoft, third party, own projects, groups separated by a blank line.
+- Before finishing: the analyzer build above and `dotnet test`.
 
 - `UniversalBackupTool.Models` (`net10.0`): domain/data types, including `Models/Backups/*`, profiles, settings, snapshots and `AppStoragePaths`.
 - `UniversalBackupTool.Interfaces` (`net10.0`): service contracts, references Models.
@@ -197,7 +216,8 @@ Key implementation files:
 - `UniversalBackupTool.ViewModels/ViewModels/Backup/BackupViewModel.cs`: backup UI behavior and defaults; `Restore/RestoreViewModel.cs`: game picker, backup list and restore options; `Dashboard/DashboardViewModel.cs`, `VanillaPurge/VanillaPurgeViewModel.cs`, and `Settings/SettingsViewModel.cs` cover other pages.
 - `UniversalBackupTool.UI/Views/*.xaml`: actual UI. The HTML in Documentation is illustrative only.
 - Tests:
-  - `BackupRestoreTests.cs`: incremental backup, restore, continue, retention and path safety;
+  - `BackupAndRestoreTests.cs`: incremental backup, restore, continue, retention and path safety; `ArchiveServiceTests.cs`, `IgnorePatternMatcherTests.cs`;
+  - `AppDataBackupServiceTests.cs`, `AppDataBackupViewModelTests.cs`: app data backup content, interval, unchanged data, pruning, export, import with safety backup, refused archives, Settings page and startup;
   - `LinkHandlingTests.cs`: real links, purge, link-following backups, custom single-file paths, Changed game files storing links as real files;
   - `FullGameBackupTests.cs`: full game archive content, links as real files, empty folders, ignore list and compression settings, delete before write, checks that leave the old archive alone, cancel, locked files and Continue Backup, profile upgrade;
   - `IgnoreListTests.cs`: ignore list end to end, Game configs (new only) versus Changed game files (new + modified), restore of Changed game files;
@@ -208,7 +228,8 @@ Key implementation files:
   - `VortexAppDataSettingsTests.cs`: global Vortex AppData setting, upgrade of production settings/profiles files, reserved folder name;
   - `LoggingTests.cs`, `PortableSettingsTests.cs`, `OperationServicesTests.cs`;
   - `ViewModelTests.cs`: profile picker toggle, components off by default and kept after a backup, profiles without Vortex (editor and hidden Vortex components), operation rejection, theme save, custom paths editor;
-  - `ServiceTests.cs`, `ProfileStoreTests.cs`, `SnapshotStoreTests.cs`, `PathDriveServiceTests.cs`.
+  - `SnapshotServiceTests.cs`, `JsonSettingsStoreTests.cs`, `BackupJobStateServiceTests.cs`, `SafetyBackupServiceTests.cs`, `AppStoragePathsProviderTests.cs` and their `*EdgeCasesTests.cs`, `ProfileStoreTests.cs`, `SnapshotStoreTests.cs`, `PathDriveServiceTests.cs`;
+  - `Tests/Commons`: the shared fakes and helpers (`FakeDialogs`, `FakeBackupJobRunner`, `FakeShellService`, `FakeStoragePathsProvider`, `TestDirectoryFactory`, `ManualTimeProvider`...), namespace `UniversalBackupTool.Tests.Commons`.
 
 Cleanup (2026-11-01): the empty leftover files (root-level `Models/Models/*.cs`, `Services/Interfaces/*.cs`, `Interfaces/UniversalBackupTool.Interfaces.csproj`, `Tests/ServiceLayerTests.cs`), the unused legacy `IBackupEngine`/`BackupEngine` (registered in DI but never injected) with its tests, and the `IFileSystemProvider` members only it used (`EnsureDirectoryExistsAsync`, `EnumerateFilesAsync`, `GetRelativePath`, `IsSymlink`, `ResolveActualPath`, `DeleteFileAsync`, `DeleteDirectoryAsync`) were removed. The UI uses `IBackupJobRunner`/`BackupJobRunner`. Legacy **restore** compatibility (version-1 and monolithic manifests in `RestoreService`, and the runner's monolithic path used by tests) is intentional and stays. `UI/Helpers/StackPanelSpacing.cs` is currently unused but kept as the documented spacing helper.
 
@@ -265,7 +286,7 @@ The last reported automated test run was 197 passing NUnit tests on 2026-11-01. 
 - WPF visual correctness in all pages;
 - running the published single-file .exe;
 - purge against a real Vortex deployment;
-- retention cleanup against real backup folders (service coverage: `Backup_MultiComponent_UsesSeparateComponentFoldersAndRetentionPerComponent` and the `Retention_*` tests in `BackupRestoreTests.cs`).
+- retention cleanup against real backup folders (service coverage: `Backup_MultiComponent_UsesSeparateComponentFoldersAndRetentionPerComponent` and the `Retention_*` tests in `BackupAndRestoreTests.cs`).
 
 Treat these as manual/integration validation, not as already verified.
 
@@ -273,7 +294,7 @@ Treat these as manual/integration validation, not as already verified.
 
 ## Constraints and implementation notes
 
-- App data is rooted beside the executable via `AppStoragePaths`: settings.json, profiles.json, Logs, Temp/active_backup_job.json, SafetyBackups and Snapshots. In the single-file publish `AppContext.BaseDirectory` is the .exe folder, so this stays portable. `%APPDATA%\Vortex` is external Vortex source data, not app storage.
+- App data is rooted beside the executable via `AppStoragePaths`: settings.json, profiles.json, app_data_backup.json, Logs, Temp/active_backup_job.json, SafetyBackups and Snapshots. In the single-file publish `AppContext.BaseDirectory` is the .exe folder, so this stays portable. `%APPDATA%\Vortex` is external Vortex source data, not app storage.
 - Use local time (`DateTime.Now`) for user-facing timestamps.
 - Do not change namespaces, project files or folder structure unless asked. Preserve unrelated work and existing line endings.
 - Every page uses `Style="{StaticResource AppPageStyle}"`, which sets the theme foreground and `ScrollViewer.CanContentScroll="False"`. Pages follow this layout:

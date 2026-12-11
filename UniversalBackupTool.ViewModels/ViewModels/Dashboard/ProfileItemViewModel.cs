@@ -4,35 +4,35 @@ using UniversalBackupTool.Model.Models.Profiles;
 
 namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
 {
-    public sealed class ProfileItemViewModel : ObservableObject
+    public class ProfileItemViewModel : ObservableObject
     {
         public ProfileItemViewModel(BackupProfile profile)
         {
-            Profile = profile ?? throw new ArgumentNullException(nameof(profile));
+            this.Profile = profile ?? throw new ArgumentNullException(nameof(profile));
         }
 
         public BackupProfile Profile { get; }
 
-        public string GameName => Profile.GameName;
+        public string GameName => this.Profile.GameName;
 
-        public string? VortexStagingPath => Profile.VortexStagingPath;
+        public string? VortexStagingPath => this.Profile.VortexStagingPath;
 
-        public string? GameRootPath => Profile.GameRootPath;
+        public string? GameRootPath => this.Profile.GameRootPath;
 
-        public bool UseIgnoreList => Profile.UseIgnoreList;
+        public bool UseIgnoreList => this.Profile.UseIgnoreList;
 
-        public bool UsesVortex => Profile.UsesVortex;
+        public bool UsesVortex => this.Profile.UsesVortex;
 
-        public bool HasVortexStagingPath => Profile.UsesVortex && !string.IsNullOrWhiteSpace(Profile.VortexStagingPath);
+        public bool HasVortexStagingPath => this.Profile.UsesVortex && !string.IsNullOrWhiteSpace(this.Profile.VortexStagingPath);
 
-        public bool HasGameRootPath => !string.IsNullOrWhiteSpace(Profile.GameRootPath);
+        public bool HasGameRootPath => !string.IsNullOrWhiteSpace(this.Profile.GameRootPath);
 
-        public bool HasCustomFolders => Profile.CustomFolders.Count > 0;
+        public bool HasCustomFolders => this.Profile.CustomFolders.Count > 0;
 
-        public string CustomFoldersText => string.Join(Environment.NewLine, Profile.CustomFolders);
+        public string CustomFoldersText => string.Join(Environment.NewLine, this.Profile.CustomFolders);
 
-        public string? FullGameExportFolder => Profile.GetFullGameExportFolder();
+        public string? FullGameExportFolder => this.Profile.GetFullGameExportFolder();
 
-        public bool HasFullGameExportFolder => FullGameExportFolder is not null;
+        public bool HasFullGameExportFolder => this.FullGameExportFolder is not null;
     }
 }

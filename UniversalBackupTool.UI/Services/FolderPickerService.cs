@@ -6,7 +6,7 @@ using UniversalBackupTool.Interface.Interfaces.Dialogs;
 
 namespace UniversalBackupTool.UI.Services
 {
-    public sealed class FolderPickerService : IFolderPickerService
+    public class FolderPickerService : IFolderPickerService
     {
         public string? PickFolder(string? initialPath = null)
         {
@@ -15,7 +15,10 @@ namespace UniversalBackupTool.UI.Services
             if (!string.IsNullOrWhiteSpace(initialPath) && Directory.Exists(initialPath))
                 dialog.InitialDirectory = initialPath;
 
-            return dialog.ShowDialog() == true ? dialog.FolderName : null;
+            if (dialog.ShowDialog() == true)
+                return dialog.FolderName;
+
+            return null;
         }
     }
 }

@@ -12,11 +12,7 @@ namespace UniversalBackupTool.UI.Helpers
     public static class NestedScrollBehavior
     {
         public static readonly DependencyProperty PassWheelAtEdgesProperty =
-            DependencyProperty.RegisterAttached(
-                "PassWheelAtEdges",
-                typeof(bool),
-                typeof(NestedScrollBehavior),
-                new PropertyMetadata(false, OnPassWheelAtEdgesChanged));
+            DependencyProperty.RegisterAttached("PassWheelAtEdges", typeof(bool), typeof(NestedScrollBehavior), new PropertyMetadata(false, OnPassWheelAtEdgesChanged));
 
         public static bool GetPassWheelAtEdges(DependencyObject obj) => (bool)obj.GetValue(PassWheelAtEdgesProperty);
 

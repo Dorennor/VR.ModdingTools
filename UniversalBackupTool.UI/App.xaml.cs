@@ -12,10 +12,12 @@ using UniversalBackupTool.Interface.Interfaces.Operations;
 using UniversalBackupTool.Interface.Interfaces.Paths;
 using UniversalBackupTool.Interface.Interfaces.Profiles;
 using UniversalBackupTool.Interface.Interfaces.Settings;
+using UniversalBackupTool.Interface.Interfaces.Shell;
+using UniversalBackupTool.Interface.Interfaces.Snapshots;
+using UniversalBackupTool.Interface.Interfaces.Storage;
 using UniversalBackupTool.Interface.Interfaces.Vortex;
-using UniversalBackupTool.Interfaces.Snapshots;
-using UniversalBackupTool.Interfaces.Storage;
 using UniversalBackupTool.Service.Services.Backups;
+using UniversalBackupTool.Service.Services.FileSystem;
 using UniversalBackupTool.Service.Services.Jobs;
 using UniversalBackupTool.Service.Services.Logging;
 using UniversalBackupTool.Service.Services.Operations;
@@ -25,8 +27,6 @@ using UniversalBackupTool.Service.Services.Settings;
 using UniversalBackupTool.Service.Services.Snapshots;
 using UniversalBackupTool.Service.Services.Storage;
 using UniversalBackupTool.Service.Services.Vortex;
-using UniversalBackupTool.Services;
-using UniversalBackupTool.Services.Backups;
 using UniversalBackupTool.UI.Services;
 using UniversalBackupTool.UI.Views;
 using UniversalBackupTool.ViewModel.ViewModels.Backup;
@@ -45,7 +45,7 @@ namespace UniversalBackupTool.UI
     /// </summary>
     public partial class App : Application
     {
-        private ServiceProvider? _serviceProvider;
+        private ServiceProvider? serviceProvider;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -54,11 +54,11 @@ namespace UniversalBackupTool.UI
             var services = new ServiceCollection();
             ConfigureServices(services);
 
-            _serviceProvider = services.BuildServiceProvider();
+            this.serviceProvider = services.BuildServiceProvider();
 
-            RegisterErrorHandlers(_serviceProvider);
+            this.RegisterErrorHandlers(this.serviceProvider);
 
-            _serviceProvider.GetRequiredService<MainWindow>().Show();
+            this.serviceProvider.GetRequiredService<MainWindow>().Show();
         }
 
         /// <summary>
@@ -79,8 +79,13 @@ namespace UniversalBackupTool.UI
 
             AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             {
-                if (args.ExceptionObject is Exception exception)
-                    log.AppendException(args.IsTerminating ? "Fatal unhandled error" : "Unhandled error", exception);
+                if (args.ExceptionObject is not Exception exception)
+                    return;
+
+                if (args.IsTerminating)
+                    log.AppendException("Fatal unhandled error", exception);
+                else
+                    log.AppendException("Unhandled error", exception);
             };
 
             TaskScheduler.UnobservedTaskException += (_, args) =>
@@ -92,13 +97,14 @@ namespace UniversalBackupTool.UI
 
         protected override void OnExit(ExitEventArgs e)
         {
-            _serviceProvider?.Dispose();
+            this.serviceProvider?.Dispose();
 
             base.OnExit(e);
         }
 
         private static void ConfigureServices(IServiceCollection services)
         {
+            services.AddSingleton(TimeProvider.System);
             services.AddSingleton<IAppStoragePathsProvider, AppStoragePathsProvider>();
             services.AddSingleton<IFileSystemProvider, FileSystemProvider>();
             services.AddSingleton<ISettingsStore, JsonSettingsStore>();
@@ -112,6 +118,7 @@ namespace UniversalBackupTool.UI
             services.AddSingleton<ILogFileWriter, FileLogWriter>();
             services.AddSingleton<IOperationOutputService, OperationOutputService>();
             services.AddSingleton<ISafetyBackupService, SafetyBackupService>();
+            services.AddSingleton<IAppDataBackupService, AppDataBackupService>();
             services.AddSingleton<ISnapshotService, SnapshotService>();
             services.AddSingleton<ISnapshotStore, JsonSnapshotStore>();
             services.AddSingleton<ITrackedFilesPurgeService, TrackedFilesPurgeService>();
@@ -123,6 +130,7 @@ namespace UniversalBackupTool.UI
             services.AddSingleton<IFolderPickerService, FolderPickerService>();
             services.AddSingleton<IFilePickerService, FilePickerService>();
             services.AddSingleton<IThemeService, ThemeService>();
+            services.AddSingleton<IShellService, ShellService>();
             services.AddSingleton<INavigationViewPageProvider, ServiceProviderPageProvider>();
 
             services.AddSingleton<MainViewModel>();

@@ -5,8 +5,8 @@ namespace UniversalBackupTool.Model.Models.Operations
     /// </summary>
     public record OutputEntry(DateTime Timestamp, OutputSeverity Severity, string Message)
     {
-        public string TimeText => Timestamp.ToString("HH:mm:ss");
+        public string TimeText => this.Timestamp.ToString("HH:mm:ss");
 
-        public override string ToString() => $"[{TimeText}] {Severity.ToString().ToUpperInvariant()}: {Message}";
+        public override string ToString() => $"[{this.TimeText}] {this.Severity.ToString().ToUpperInvariant()}: {this.Message}";
     }
 }

@@ -10,38 +10,13 @@ using static System.FormattableString;
 
 namespace UniversalBackupTool.Service.Services.Backups
 {
-    public sealed class ArchiveService : IArchiveService
+    public class ArchiveService : IArchiveService
     {
         private const int BufferSize = 1024 * 1024;
 
-        private enum FileOutcome
-        {
-            Written,
+        private readonly ILogFileWriter? log;
 
-            /// <summary>
-            /// An empty folder entry: part of the archive, but not a file.
-            /// </summary>
-            Folder,
-
-            Missing,
-
-            /// <summary>
-            /// The file could not be opened, so the archive has no entry for it yet.
-            /// </summary>
-            Locked,
-
-            /// <summary>
-            /// Reading stopped halfway, so the archive holds a partial entry that only Continue Backup can replace.
-            /// </summary>
-            Failed
-        }
-
-        private sealed record FileWriteOutcome(FileOutcome Outcome, string? Sha256);
-
-        private readonly ILogFileWriter? _log;
-
-        public ArchiveService()
-            : this(null)
+        public ArchiveService() : this(null)
         {
         }
 
@@ -49,7 +24,7 @@ namespace UniversalBackupTool.Service.Services.Backups
         /// level) for every file, so slow files can be found in the log and their compression rule adjusted.</param>
         public ArchiveService(ILogFileWriter? log)
         {
-            _log = log;
+            this.log = log;
         }
 
         public Task<ArchiveWriteResult> CreateArchiveAsync(
@@ -59,7 +34,7 @@ namespace UniversalBackupTool.Service.Services.Backups
             IProgress<ArchiveProgress>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            return WriteAsync(archivePath, files, settings, ZipArchiveMode.Create, progress, cancellationToken);
+            return this.WriteAsync(archivePath, files, settings, ZipArchiveMode.Create, progress, cancellationToken);
         }
 
         public Task<ArchiveWriteResult> AppendToArchiveAsync(
@@ -69,7 +44,7 @@ namespace UniversalBackupTool.Service.Services.Backups
             IProgress<ArchiveProgress>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            return WriteAsync(archivePath, files, settings, ZipArchiveMode.Update, progress, cancellationToken);
+            return this.WriteAsync(archivePath, files, settings, ZipArchiveMode.Update, progress, cancellationToken);
         }
 
         private async Task<ArchiveWriteResult> WriteAsync(
@@ -91,11 +66,14 @@ namespace UniversalBackupTool.Service.Services.Backups
             if (!string.IsNullOrEmpty(directory))
                 Directory.CreateDirectory(directory);
 
-            var failed = new List<ArchiveFileItem>();
+            List<ArchiveFileItem> failed = [];
             var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var written = 0;
 
-            var fileMode = mode == ZipArchiveMode.Create ? FileMode.Create : FileMode.OpenOrCreate;
+            var fileMode = FileMode.OpenOrCreate;
+
+            if (mode == ZipArchiveMode.Create)
+                fileMode = FileMode.Create;
 
             await using var archiveStream = new FileStream(archivePath, fileMode, FileAccess.ReadWrite, FileShare.None, BufferSize, useAsync: true);
             using var zipArchive = new ZipArchive(archiveStream, mode, leaveOpen: true);
@@ -103,7 +81,7 @@ namespace UniversalBackupTool.Service.Services.Backups
             // A file locked now may be free once the rest is written. Trying again here costs nothing, while Continue
             // Backup has to reopen the finished archive for update. Continue Backup itself does not need a second try.
             var retryLocked = mode == ZipArchiveMode.Create;
-            var locked = new List<ArchiveFileItem>();
+            List<ArchiveFileItem> locked = [];
 
             foreach (var item in files)
                 await AddAsync(item, retryLocked);
@@ -117,7 +95,7 @@ namespace UniversalBackupTool.Service.Services.Backups
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var outcome = await TryAddFileAsync(zipArchive, item, settings, mode == ZipArchiveMode.Update, retryIfLocked, progress, cancellationToken);
+                var outcome = await this.TryAddFileAsync(zipArchive, item, settings, mode == ZipArchiveMode.Update, retryIfLocked, progress, cancellationToken);
 
                 if (outcome.Sha256 is not null)
                     hashes[item.SourcePath] = outcome.Sha256;
@@ -169,19 +147,20 @@ namespace UniversalBackupTool.Service.Services.Backups
             }
             catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
             {
-                _log?.AppendDetail($"Skipped (file no longer exists): {item.SourcePath}");
+                this.log?.AppendDetail($"Skipped (file no longer exists): {item.SourcePath}");
                 progress?.Report(new ArchiveProgress(item.SourcePath, 0, true));
+
                 return new FileWriteOutcome(FileOutcome.Missing, null);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 if (retryIfLocked)
                 {
-                    _log?.AppendDetail($"Locked (in use or access denied, trying again at the end of this archive): {item.SourcePath} - {exception.Message}");
+                    this.log?.AppendDetail($"Locked (in use or access denied, trying again at the end of this archive): {item.SourcePath} - {exception.Message}");
                 }
                 else
                 {
-                    _log?.AppendDetail($"Skipped (in use or access denied, will be retried by Continue Backup): {item.SourcePath} - {exception.Message}");
+                    this.log?.AppendDetail($"Skipped (in use or access denied, will be retried by Continue Backup): {item.SourcePath} - {exception.Message}");
                     progress?.Report(new ArchiveProgress(item.SourcePath, 0, true));
                 }
 
@@ -194,7 +173,7 @@ namespace UniversalBackupTool.Service.Services.Backups
             var level = GetCompressionLevel(item.SourcePath, length, settings);
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
-            _log?.AppendDetail(Invariant($"Archiving: {item.SourcePath} ({FormatSize(length)}, level {level})"));
+            this.log?.AppendDetail(Invariant($"Archiving: {item.SourcePath} ({FormatSize(length)}, level {level})"));
 
             await using (input)
             {
@@ -239,20 +218,25 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             if (readFailed)
             {
-                _log?.AppendDetail(Invariant($"Failed while reading (in use, will be retried by Continue Backup): {item.SourcePath} after {stopwatch.Elapsed.TotalSeconds:0.000} s"));
+                this.log?.AppendDetail(Invariant($"Failed while reading (in use, will be retried by Continue Backup): {item.SourcePath} after {stopwatch.Elapsed.TotalSeconds:0.000} s"));
             }
             else
             {
                 var seconds = stopwatch.Elapsed.TotalSeconds;
-                var speed = seconds > 0 ? $", {FormatSize((long)(length / seconds))}/s" : string.Empty;
-                _log?.AppendDetail(Invariant($"Archived:  {item.SourcePath} in {seconds:0.000} s ({FormatSize(length)}{speed}, level {level})"));
+                var speed = string.Empty;
+
+                if (seconds > 0)
+                    speed = $", {FormatSize((long)(length / seconds))}/s";
+
+                this.log?.AppendDetail(Invariant($"Archived:  {item.SourcePath} in {seconds:0.000} s ({FormatSize(length)}{speed}, level {level})"));
             }
 
             progress?.Report(new ArchiveProgress(item.SourcePath, 0, true));
 
-            return readFailed
-                ? new FileWriteOutcome(FileOutcome.Failed, null)
-                : new FileWriteOutcome(FileOutcome.Written, Convert.ToHexString(hash.GetHashAndReset()));
+            if (readFailed)
+                return new FileWriteOutcome(FileOutcome.Failed, null);
+
+            return new FileWriteOutcome(FileOutcome.Written, Convert.ToHexString(hash.GetHashAndReset()));
         }
 
         private static string FormatSize(long bytes)
@@ -267,7 +251,10 @@ namespace UniversalBackupTool.Service.Services.Backups
                 unit++;
             }
 
-            return unit == 0 ? Invariant($"{bytes} B") : Invariant($"{value:0.0} {units[unit]}");
+            if (unit == 0)
+                return Invariant($"{bytes} B");
+
+            return Invariant($"{value:0.0} {units[unit]}");
         }
 
         /// <summary>
@@ -278,9 +265,7 @@ namespace UniversalBackupTool.Service.Services.Backups
             if (settings.IsNoCompressionFile(path))
                 return CompressionLevel.NoCompression;
 
-            var matchedRule = settings.CompressionRules
-                .OrderBy(rule => rule.MaxSizeBytes)
-                .FirstOrDefault(rule => fileLength <= rule.MaxSizeBytes);
+            var matchedRule = settings.CompressionRules.OrderBy(rule => rule.MaxSizeBytes).FirstOrDefault(rule => fileLength <= rule.MaxSizeBytes);
 
             return matchedRule?.CompressionLevel ?? CompressionLevel.NoCompression;
         }
@@ -290,7 +275,13 @@ namespace UniversalBackupTool.Service.Services.Backups
             var min = new DateTime(1980, 1, 1);
             var max = new DateTime(2107, 12, 31);
 
-            return value < min ? min : value > max ? max : value;
+            if (value < min)
+                return min;
+
+            if (value > max)
+                return max;
+
+            return value;
         }
     }
 }

@@ -1,6 +1,6 @@
 using UniversalBackupTool.Model.Models.Storage;
 
-namespace UniversalBackupTool.Interfaces.Storage
+namespace UniversalBackupTool.Interface.Interfaces.Storage
 {
     public interface IAppStoragePathsProvider
     {

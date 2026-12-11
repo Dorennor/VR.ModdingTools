@@ -28,24 +28,40 @@ namespace UniversalBackupTool.Service.Services.Backups
             ArgumentException.ThrowIfNullOrWhiteSpace(backupRoot);
             ArgumentNullException.ThrowIfNull(profile);
 
-            return VortexAppDataBackup.IsSharedBackup(profile.Id)
-                ? Path.Combine(backupRoot, VortexAppDataBackup.FolderName)
-                : Path.Combine(backupRoot, SanitizeFileName(profile.GameName), GetComponentFolderName(component));
+            if (VortexAppDataBackup.IsSharedBackup(profile.Id))
+                return Path.Combine(backupRoot, VortexAppDataBackup.FolderName);
+
+            return Path.Combine(backupRoot, SanitizeFileName(profile.GameName), GetComponentFolderName(component));
         }
 
         public static string GetComponentFolderName(BackupComponent component)
         {
-            return component switch
+            switch (component)
             {
-                BackupComponent.StagingFolders => "staging",
-                BackupComponent.GameConfigs => "configs",
-                BackupComponent.VortexAppData => "appdata",
-                BackupComponent.CustomFolders => "custom",
-                BackupComponent.GameChanges => "changes",
-                BackupComponent.GameAdditions => "additions",
-                BackupComponent.FullGame => "full",
-                _ => "misc"
-            };
+                case BackupComponent.StagingFolders:
+                    return "staging";
+
+                case BackupComponent.GameConfigs:
+                    return "configs";
+
+                case BackupComponent.VortexAppData:
+                    return "appdata";
+
+                case BackupComponent.CustomFolders:
+                    return "custom";
+
+                case BackupComponent.GameChanges:
+                    return "changes";
+
+                case BackupComponent.GameAdditions:
+                    return "additions";
+
+                case BackupComponent.FullGame:
+                    return "full";
+
+                default:
+                    return "misc";
+            }
         }
 
         /// <summary>
@@ -62,9 +78,23 @@ namespace UniversalBackupTool.Service.Services.Backups
         public static string SanitizeFileName(string name)
         {
             var invalid = Path.GetInvalidFileNameChars();
-            var sanitized = new string(name.Select(character => invalid.Contains(character) ? '_' : character).ToArray()).Trim().TrimEnd('.');
+            var sanitized = new string([.. name.Select(character => ReplaceInvalid(character, invalid))]).Trim().TrimEnd('.');
 
-            return sanitized.Length == 0 ? "unnamed" : sanitized;
+            if (sanitized.Length == 0)
+                return "unnamed";
+
+            return sanitized;
+        }
+
+        /// <summary>
+        /// A character that is not allowed in file names becomes '_'.
+        /// </summary>
+        public static char ReplaceInvalid(char character, char[] invalid)
+        {
+            if (invalid.Contains(character))
+                return '_';
+
+            return character;
         }
 
         /// <summary>
@@ -100,8 +130,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                     if (manifest is null || !manifest.IsComplete || manifest.Units is null)
                         continue;
 
-                    var profileMatches = manifest.ProfileId == profile.Id
-                        || string.Equals(manifest.GameName, profile.GameName, StringComparison.OrdinalIgnoreCase);
+                    var profileMatches = manifest.ProfileId == profile.Id || string.Equals(manifest.GameName, profile.GameName, StringComparison.OrdinalIgnoreCase);
 
                     if (profileMatches && (latest is null || manifest.CreatedAt > latest.Manifest.CreatedAt))
                         latest = new LocatedBackupManifest(directory, manifest);

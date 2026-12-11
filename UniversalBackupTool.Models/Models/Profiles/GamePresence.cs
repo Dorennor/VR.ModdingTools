@@ -14,7 +14,7 @@ namespace UniversalBackupTool.Model.Models.Profiles
         /// Whether "Hide uninstalled games" keeps the game in the list. Mods in staging keep it listed, with the components
         /// it cannot use locked. Custom paths do not: they are usually saves, which stay behind after an uninstall.
         /// </summary>
-        public bool IsListed => IsInstalled || HasStaging;
+        public bool IsListed => this.IsInstalled || this.HasStaging;
 
         /// <summary>
         /// Before anything was checked: nothing is hidden or locked.

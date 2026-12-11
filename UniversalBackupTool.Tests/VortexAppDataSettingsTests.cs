@@ -2,6 +2,7 @@ using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.Settings;
 using UniversalBackupTool.Service.Services.Profiles;
 using UniversalBackupTool.Service.Services.Settings;
+using UniversalBackupTool.Tests.Commons;
 
 namespace UniversalBackupTool.Tests
 {
@@ -12,9 +13,9 @@ namespace UniversalBackupTool.Tests
     [TestFixture]
     public class VortexAppDataSettingsTests
     {
-        private string _root = string.Empty;
-        private string _settingsPath = string.Empty;
-        private string _profilesPath = string.Empty;
+        private string root = string.Empty;
+        private string settingsPath = string.Empty;
+        private string profilesPath = string.Empty;
 
         // settings.json and profiles.json exactly as the production installation wrote them before this change.
         private const string VersionTwoSettings = """
@@ -65,26 +66,26 @@ namespace UniversalBackupTool.Tests
         [SetUp]
         public void SetUp()
         {
-            _root = TestDirectoryFactory.CreateTemporaryDirectory();
-            _settingsPath = Path.Combine(_root, "settings.json");
-            _profilesPath = Path.Combine(_root, "profiles.json");
+            this.root = TestDirectoryFactory.CreateTemporaryDirectory();
+            this.settingsPath = Path.Combine(this.root, "settings.json");
+            this.profilesPath = Path.Combine(this.root, "profiles.json");
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (Directory.Exists(_root))
-                Directory.Delete(_root, recursive: true);
+            if (Directory.Exists(this.root))
+                Directory.Delete(this.root, recursive: true);
         }
 
         [Test]
         public async Task ProductionSettings_TakeTheAppDataPathOfTheVortexProfile_AndKeepEverythingElse()
         {
-            await File.WriteAllTextAsync(_settingsPath, VersionTwoSettings);
-            await File.WriteAllTextAsync(_profilesPath, VersionTwoProfiles);
+            await File.WriteAllTextAsync(this.settingsPath, VersionTwoSettings);
+            await File.WriteAllTextAsync(this.profilesPath, VersionTwoProfiles);
 
-            var migrated = await new JsonSettingsStore().LoadAsync(_settingsPath);
-            var reloaded = await new JsonSettingsStore().LoadAsync(_settingsPath);
+            var migrated = await new JsonSettingsStore().LoadAsync(this.settingsPath);
+            var reloaded = await new JsonSettingsStore().LoadAsync(this.settingsPath);
 
             Assert.Multiple(() =>
             {
@@ -92,29 +93,29 @@ namespace UniversalBackupTool.Tests
                 Assert.That(migrated.DefaultsVersion, Is.EqualTo(AppSettings.CurrentDefaultsVersion));
                 Assert.That(migrated.GoogleDriveBackupPath, Is.EqualTo(@"G:\Мій диск\Game files\Games backups"));
                 Assert.That(migrated.SafetyBackupPath, Is.EqualTo(@"G:\Мій диск\Game files\Games backups\SafetyBackups"));
-                Assert.That(migrated.GlobalIgnorePatterns, Is.EqualTo(new[] { "vortex.deployment*.json", "__folder_managed_by_vortex", "*.log" }));
+                Assert.That(migrated.GlobalIgnorePatterns, Is.EqualTo(["vortex.deployment*.json", "__folder_managed_by_vortex", "*.log"]));
                 Assert.That(migrated.CompressionRules, Has.Count.EqualTo(4));
                 Assert.That(migrated.MaxPreservedBackupsPerGame, Is.EqualTo(3));
                 Assert.That(reloaded.VortexAppDataPath, Is.EqualTo(@"D:\Custom\Vortex"), "the upgrade is saved");
-                Assert.That(File.ReadAllText(_settingsPath), Does.Contain($"\"DefaultsVersion\": {AppSettings.CurrentDefaultsVersion}"));
+                Assert.That(File.ReadAllText(this.settingsPath), Does.Contain($"\"DefaultsVersion\": {AppSettings.CurrentDefaultsVersion}"));
                 Assert.That(migrated.NoCompressionExtensions, Is.EqualTo(AppSettings.DefaultNoCompressionExtensions), "compression speed defaults are added too");
                 Assert.That(migrated.ParallelArchives, Is.EqualTo(Environment.ProcessorCount));
-                Assert.That(File.ReadAllText(_profilesPath), Is.EqualTo(VersionTwoProfiles), "profiles.json is not rewritten by the upgrade");
+                Assert.That(File.ReadAllText(this.profilesPath), Is.EqualTo(VersionTwoProfiles), "profiles.json is not rewritten by the upgrade");
             });
         }
 
         [Test]
         public async Task OldSettings_WithoutVortexProfilePath_GetTheUsualFolder()
         {
-            await File.WriteAllTextAsync(_settingsPath, VersionTwoSettings);
-            await File.WriteAllTextAsync(_profilesPath, """
+            await File.WriteAllTextAsync(this.settingsPath, VersionTwoSettings);
+            await File.WriteAllTextAsync(this.profilesPath, """
                 [
                   { "GameName": "Anno", "UsesVortex": false, "VortexAppDataPath": "D:\\Ignored\\Vortex" },
                   { "GameName": "Skyrim", "VortexAppDataPath": "" }
                 ]
                 """);
 
-            var migrated = await new JsonSettingsStore().LoadAsync(_settingsPath);
+            var migrated = await new JsonSettingsStore().LoadAsync(this.settingsPath);
 
             Assert.That(migrated.VortexAppDataPath, Is.EqualTo(AppSettings.DefaultVortexAppDataPath));
         }
@@ -122,9 +123,9 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task OldSettings_WithoutProfilesFile_GetTheUsualFolder()
         {
-            await File.WriteAllTextAsync(_settingsPath, VersionTwoSettings);
+            await File.WriteAllTextAsync(this.settingsPath, VersionTwoSettings);
 
-            var migrated = await new JsonSettingsStore().LoadAsync(_settingsPath);
+            var migrated = await new JsonSettingsStore().LoadAsync(this.settingsPath);
 
             Assert.That(migrated.VortexAppDataPath, Is.EqualTo(AppSettings.DefaultVortexAppDataPath));
         }
@@ -132,10 +133,10 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task ProfilesFromBeforeUsesVortex_CountAsVortexProfiles()
         {
-            await File.WriteAllTextAsync(_settingsPath, """{ "GoogleDriveBackupPath": "D:\\Backups" }""");
-            await File.WriteAllTextAsync(_profilesPath, """[ { "GameName": "Skyrim", "VortexAppDataPath": "E:\\Vortex" } ]""");
+            await File.WriteAllTextAsync(this.settingsPath, """{ "GoogleDriveBackupPath": "D:\\Backups" }""");
+            await File.WriteAllTextAsync(this.profilesPath, """[ { "GameName": "Skyrim", "VortexAppDataPath": "E:\\Vortex" } ]""");
 
-            var migrated = await new JsonSettingsStore().LoadAsync(_settingsPath);
+            var migrated = await new JsonSettingsStore().LoadAsync(this.settingsPath);
 
             Assert.Multiple(() =>
             {
@@ -147,10 +148,10 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task UnreadableProfilesFile_DoesNotBreakLoading()
         {
-            await File.WriteAllTextAsync(_settingsPath, VersionTwoSettings);
-            await File.WriteAllTextAsync(_profilesPath, "{ not json");
+            await File.WriteAllTextAsync(this.settingsPath, VersionTwoSettings);
+            await File.WriteAllTextAsync(this.profilesPath, "{ not json");
 
-            var migrated = await new JsonSettingsStore().LoadAsync(_settingsPath);
+            var migrated = await new JsonSettingsStore().LoadAsync(this.settingsPath);
 
             Assert.That(migrated.VortexAppDataPath, Is.EqualTo(AppSettings.DefaultVortexAppDataPath));
         }
@@ -159,10 +160,10 @@ namespace UniversalBackupTool.Tests
         public async Task CurrentSettings_KeepTheirAppDataPath()
         {
             var store = new JsonSettingsStore();
-            await store.SaveAsync(_settingsPath, AppSettings.Default(@"D:\Backups") with { VortexAppDataPath = @"F:\Portable Vortex\data" });
-            await File.WriteAllTextAsync(_profilesPath, VersionTwoProfiles);
+            await store.SaveAsync(this.settingsPath, AppSettings.Default(@"D:\Backups") with { VortexAppDataPath = @"F:\Portable Vortex\data" });
+            await File.WriteAllTextAsync(this.profilesPath, VersionTwoProfiles);
 
-            var loaded = await store.LoadAsync(_settingsPath);
+            var loaded = await store.LoadAsync(this.settingsPath);
 
             Assert.That(loaded.VortexAppDataPath, Is.EqualTo(@"F:\Portable Vortex\data"));
         }
@@ -170,7 +171,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task NewInstallation_GetsTheUsualFolder()
         {
-            var created = await new JsonSettingsStore().LoadAsync(_settingsPath);
+            var created = await new JsonSettingsStore().LoadAsync(this.settingsPath);
 
             Assert.That(created.VortexAppDataPath, Is.EqualTo(AppSettings.DefaultVortexAppDataPath));
         }
@@ -178,13 +179,13 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task ProfileStore_StillLoadsTheProductionProfiles()
         {
-            await File.WriteAllTextAsync(_profilesPath, VersionTwoProfiles);
+            await File.WriteAllTextAsync(this.profilesPath, VersionTwoProfiles);
 
-            var profiles = await new JsonProfileStore().LoadAsync(_profilesPath);
+            var profiles = await new JsonProfileStore().LoadAsync(this.profilesPath);
 
             Assert.Multiple(() =>
             {
-                Assert.That(profiles.Select(profile => profile.GameName), Is.EqualTo(new[] { "Anno 1404 - History Edition", "Valheim" }));
+                Assert.That(profiles.Select(profile => profile.GameName), Is.EqualTo(["Anno 1404 - History Edition", "Valheim"]));
                 Assert.That(profiles[1].VortexStagingPath, Is.EqualTo(@"E:\Vortex Mods\valheim"));
                 Assert.That(profiles[0].UsesVortex, Is.False);
             });

@@ -8,26 +8,26 @@ using UniversalBackupTool.Interface.Interfaces.Operations;
 using UniversalBackupTool.Interface.Interfaces.Paths;
 using UniversalBackupTool.Interface.Interfaces.Profiles;
 using UniversalBackupTool.Interface.Interfaces.Settings;
-using UniversalBackupTool.Interfaces.Storage;
+using UniversalBackupTool.Interface.Interfaces.Storage;
 using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.Profiles;
 using UniversalBackupTool.ViewModel.ViewModels.Base;
 
 namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
 {
-    public sealed partial class DashboardViewModel : BasicViewModel
+    public partial class DashboardViewModel : BasicViewModel
     {
-        private readonly IProfileStore _profileStore;
-        private readonly ISettingsStore _settingsStore;
-        private readonly IPathDriveService _pathDriveService;
-        private readonly ISystemPathsProvider _systemPathsProvider;
-        private readonly IAppStoragePathsProvider _storagePathsProvider;
-        private readonly IFolderPickerService _folderPickerService;
-        private readonly IFilePickerService _filePickerService;
+        private readonly IProfileStore profileStore;
+        private readonly ISettingsStore settingsStore;
+        private readonly IPathDriveService pathDriveService;
+        private readonly ISystemPathsProvider systemPathsProvider;
+        private readonly IAppStoragePathsProvider storagePathsProvider;
+        private readonly IFolderPickerService folderPickerService;
+        private readonly IFilePickerService filePickerService;
 
-        private Guid? _editingProfileId;
-        private BackupProfile? _editingOriginal;
-        private bool _isApplyingSettings;
+        private Guid? editingProfileId;
+        private BackupProfile? editingOriginal;
+        private bool isApplyingSettings;
 
         public DashboardViewModel(
             IProfileStore profileStore,
@@ -41,16 +41,16 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
             IOperationOutputService operationOutputService)
             : base(operationOutputService, operationCoordinator)
         {
-            _profileStore = profileStore ?? throw new ArgumentNullException(nameof(profileStore));
-            _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
-            _pathDriveService = pathDriveService ?? throw new ArgumentNullException(nameof(pathDriveService));
-            _systemPathsProvider = systemPathsProvider ?? throw new ArgumentNullException(nameof(systemPathsProvider));
-            _storagePathsProvider = storagePathsProvider ?? throw new ArgumentNullException(nameof(storagePathsProvider));
-            _folderPickerService = folderPickerService ?? throw new ArgumentNullException(nameof(folderPickerService));
-            _filePickerService = filePickerService ?? throw new ArgumentNullException(nameof(filePickerService));
+            this.profileStore = profileStore ?? throw new ArgumentNullException(nameof(profileStore));
+            this.settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
+            this.pathDriveService = pathDriveService ?? throw new ArgumentNullException(nameof(pathDriveService));
+            this.systemPathsProvider = systemPathsProvider ?? throw new ArgumentNullException(nameof(systemPathsProvider));
+            this.storagePathsProvider = storagePathsProvider ?? throw new ArgumentNullException(nameof(storagePathsProvider));
+            this.folderPickerService = folderPickerService ?? throw new ArgumentNullException(nameof(folderPickerService));
+            this.filePickerService = filePickerService ?? throw new ArgumentNullException(nameof(filePickerService));
 
-            AvailableDrives = _systemPathsProvider.GetAvailableDrives();
-            EditCustomPaths.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoEditCustomPaths));
+            this.AvailableDrives = this.systemPathsProvider.GetAvailableDrives();
+            this.EditCustomPaths.CollectionChanged += (_, _) => this.OnPropertyChanged(nameof(this.HasNoEditCustomPaths));
         }
 
         /// <summary>
@@ -58,19 +58,19 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
         /// </summary>
         public ObservableCollection<CustomPathItemViewModel> EditCustomPaths { get; } = [];
 
-        public bool HasNoEditCustomPaths => EditCustomPaths.Count == 0;
+        public bool HasNoEditCustomPaths => this.EditCustomPaths.Count == 0;
 
         public ObservableCollection<ProfileItemViewModel> Profiles { get; } = [];
 
         public IReadOnlyList<string> AvailableDrives { get; }
 
-        public bool HasNoProfiles => Profiles.Count == 0;
+        public bool HasNoProfiles => this.Profiles.Count == 0;
 
         /// <summary>
         /// Shows each profile as a single row with its name and buttons, so a long list stays easy to scan.
         /// </summary>
         [ObservableProperty]
-        private bool _isCompactView;
+        public partial bool IsCompactView { get; set; }
 
         /// <summary>
         /// The running or last save of <see cref="IsCompactView"/>; lets a caller wait for it.
@@ -79,7 +79,7 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
 
         partial void OnIsCompactViewChanged(bool value)
         {
-            if (!_isApplyingSettings)
+            if (!this.isApplyingSettings)
                 CompactViewSave = SaveCompactViewAsync(CompactViewSave, value);
         }
 
@@ -93,14 +93,14 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
 
             try
             {
-                var path = _storagePathsProvider.GetPaths().SettingsFilePath;
-                var settings = await _settingsStore.LoadAsync(path) with { CompactProfilesView = value };
+                var path = this.storagePathsProvider.GetPaths().SettingsFilePath;
+                var settings = await this.settingsStore.LoadAsync(path) with { CompactProfilesView = value };
 
-                await _settingsStore.SaveAsync(path, settings);
+                await this.settingsStore.SaveAsync(path, settings);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
-                ReportWarning($"The \"Compact view\" choice could not be saved: {exception.Message}");
+                this.ReportWarning($"The \"Compact view\" choice could not be saved: {exception.Message}");
             }
         }
 
@@ -109,95 +109,104 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
         /// </summary>
         private async Task LoadCompactViewAsync()
         {
-            await CompactViewSave;
+            await this.CompactViewSave;
 
             try
             {
-                var settings = await _settingsStore.LoadAsync(_storagePathsProvider.GetPaths().SettingsFilePath);
+                var settings = await this.settingsStore.LoadAsync(this.storagePathsProvider.GetPaths().SettingsFilePath);
 
-                _isApplyingSettings = true;
-                IsCompactView = settings.CompactProfilesView;
+                this.isApplyingSettings = true;
+                this.IsCompactView = settings.CompactProfilesView;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
-                ReportWarning($"The \"Compact view\" choice could not be read: {exception.Message}");
+                this.ReportWarning($"The \"Compact view\" choice could not be read: {exception.Message}");
             }
             finally
             {
-                _isApplyingSettings = false;
+                this.isApplyingSettings = false;
             }
         }
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(EditorTitle))]
-        private bool _isEditing;
+        public partial bool IsEditing { get; set; }
 
         [ObservableProperty]
-        private string _editGameName = string.Empty;
+        public partial string EditGameName { get; set; } = string.Empty;
 
         /// <summary>
         /// Off for games whose mods Vortex does not manage: the staging row is hidden and not saved.
         /// </summary>
         [ObservableProperty]
-        private bool _editUsesVortex = true;
+        public partial bool EditUsesVortex { get; set; } = true;
 
         [ObservableProperty]
-        private string _editVortexStagingPath = string.Empty;
+        public partial string EditVortexStagingPath { get; set; } = string.Empty;
 
         [ObservableProperty]
-        private string _editGameRootPath = string.Empty;
+        public partial string EditGameRootPath { get; set; } = string.Empty;
 
         [ObservableProperty]
-        private bool _editUseIgnoreList = true;
+        public partial bool EditUseIgnoreList { get; set; } = true;
 
         [ObservableProperty]
-        private bool _editUseFullGameExportPath;
+        public partial bool EditUseFullGameExportPath { get; set; }
 
         [ObservableProperty]
-        private string _editFullGameExportPath = string.Empty;
+        public partial string EditFullGameExportPath { get; set; } = string.Empty;
 
         [ObservableProperty]
-        private bool _isFindVisible;
+        public partial bool IsFindVisible { get; set; }
 
         [ObservableProperty]
-        private ProfilePathEntry? _selectedFindPath;
+        public partial ProfilePathEntry? SelectedFindPath { get; set; }
 
         [ObservableProperty]
-        private string? _selectedCandidate;
+        public partial string? SelectedCandidate { get; set; }
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HasFindMessage))]
-        private string? _findMessage;
+        public partial string? FindMessage { get; set; }
 
         public ObservableCollection<ProfilePathEntry> FindablePaths { get; } = [];
 
         public ObservableCollection<string> FoundCandidates { get; } = [];
 
-        public bool HasFindMessage => !string.IsNullOrEmpty(FindMessage);
+        public bool HasFindMessage => !string.IsNullOrEmpty(this.FindMessage);
 
-        public bool HasCandidates => FoundCandidates.Count > 0;
+        public bool HasCandidates => this.FoundCandidates.Count > 0;
 
-        public string EditorTitle => _editingProfileId is null ? "New Profile" : "Edit Profile";
+        public string EditorTitle
+        {
+            get
+            {
+                if (this.editingProfileId is null)
+                    return "New Profile";
+
+                return "Edit Profile";
+            }
+        }
 
         public string? EditVortexStagingDrive
         {
-            get => _pathDriveService.GetDrive(EditVortexStagingPath);
-            set => SwapDrive(value, EditVortexStagingPath, path => EditVortexStagingPath = path, nameof(EditVortexStagingDrive));
+            get => this.pathDriveService.GetDrive(this.EditVortexStagingPath);
+            set => this.SwapDrive(value, this.EditVortexStagingPath, path => this.EditVortexStagingPath = path, nameof(this.EditVortexStagingDrive));
         }
 
         public string? EditGameRootDrive
         {
-            get => _pathDriveService.GetDrive(EditGameRootPath);
-            set => SwapDrive(value, EditGameRootPath, path => EditGameRootPath = path, nameof(EditGameRootDrive));
+            get => this.pathDriveService.GetDrive(this.EditGameRootPath);
+            set => this.SwapDrive(value, this.EditGameRootPath, path => this.EditGameRootPath = path, nameof(this.EditGameRootDrive));
         }
 
         public string? EditFullGameExportDrive
         {
-            get => _pathDriveService.GetDrive(EditFullGameExportPath);
-            set => SwapDrive(value, EditFullGameExportPath, path => EditFullGameExportPath = path, nameof(EditFullGameExportDrive));
+            get => this.pathDriveService.GetDrive(this.EditFullGameExportPath);
+            set => this.SwapDrive(value, this.EditFullGameExportPath, path => this.EditFullGameExportPath = path, nameof(this.EditFullGameExportDrive));
         }
 
-        private string ProfilesFilePath => _storagePathsProvider.GetPaths().ProfilesFilePath;
+        private string ProfilesFilePath => this.storagePathsProvider.GetPaths().ProfilesFilePath;
 
         partial void OnEditVortexStagingPathChanged(string value) => OnPropertyChanged(nameof(EditVortexStagingDrive));
 
@@ -208,13 +217,13 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
         partial void OnSelectedFindPathChanged(ProfilePathEntry? value) => ClearFindResults();
 
         [RelayCommand]
-        private Task LoadAsync() => RunBusyAsync(async () =>
+        private Task LoadAsync() => this.RunBusyAsync(async () =>
                 {
-                    await LoadCompactViewAsync();
+                    await this.LoadCompactViewAsync();
 
-                    var profiles = await _profileStore.LoadAsync(ProfilesFilePath);
+                    var profiles = await this.profileStore.LoadAsync(this.ProfilesFilePath);
 
-                    ReplaceProfiles(profiles);
+                    this.ReplaceProfiles(profiles);
                 });
 
         /// <summary>
@@ -225,21 +234,21 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
         [RelayCommand]
         private void AddProfile()
         {
-            _editingProfileId = null;
-            _editingOriginal = null;
+            this.editingProfileId = null;
+            this.editingOriginal = null;
 
-            EditGameName = string.Empty;
-            EditUsesVortex = true;
-            EditVortexStagingPath = string.Empty;
-            EditGameRootPath = string.Empty;
-            SetEditCustomPaths([]);
-            EditUseIgnoreList = true;
-            EditUseFullGameExportPath = false;
-            EditFullGameExportPath = string.Empty;
+            this.EditGameName = string.Empty;
+            this.EditUsesVortex = true;
+            this.EditVortexStagingPath = string.Empty;
+            this.EditGameRootPath = string.Empty;
+            this.SetEditCustomPaths([]);
+            this.EditUseIgnoreList = true;
+            this.EditUseFullGameExportPath = false;
+            this.EditFullGameExportPath = string.Empty;
 
-            IsFindVisible = false;
-            IsEditing = true;
-            OnPropertyChanged(nameof(EditorTitle));
+            this.IsFindVisible = false;
+            this.IsEditing = true;
+            this.OnPropertyChanged(nameof(this.EditorTitle));
             EditorOpened?.Invoke(this, EventArgs.Empty);
         }
 
@@ -251,61 +260,57 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
 
             var profile = item.Profile;
 
-            _editingProfileId = profile.Id;
-            _editingOriginal = profile;
+            this.editingProfileId = profile.Id;
+            this.editingOriginal = profile;
 
-            EditGameName = profile.GameName;
-            EditUsesVortex = profile.UsesVortex;
-            EditVortexStagingPath = profile.VortexStagingPath ?? string.Empty;
-            EditGameRootPath = profile.GameRootPath ?? string.Empty;
-            SetEditCustomPaths(profile.CustomFolders);
-            EditUseIgnoreList = profile.UseIgnoreList;
-            EditUseFullGameExportPath = profile.UseFullGameExportPath;
-            EditFullGameExportPath = profile.FullGameExportPath ?? string.Empty;
+            this.EditGameName = profile.GameName;
+            this.EditUsesVortex = profile.UsesVortex;
+            this.EditVortexStagingPath = profile.VortexStagingPath ?? string.Empty;
+            this.EditGameRootPath = profile.GameRootPath ?? string.Empty;
+            this.SetEditCustomPaths(profile.CustomFolders);
+            this.EditUseIgnoreList = profile.UseIgnoreList;
+            this.EditUseFullGameExportPath = profile.UseFullGameExportPath;
+            this.EditFullGameExportPath = profile.FullGameExportPath ?? string.Empty;
 
-            IsFindVisible = false;
-            IsEditing = true;
-            OnPropertyChanged(nameof(EditorTitle));
+            this.IsFindVisible = false;
+            this.IsEditing = true;
+            this.OnPropertyChanged(nameof(this.EditorTitle));
             EditorOpened?.Invoke(this, EventArgs.Empty);
         }
 
         [RelayCommand]
         private void CancelEdit()
         {
-            IsEditing = false;
+            this.IsEditing = false;
         }
 
         [RelayCommand]
-        private Task SaveProfileAsync() => RunBusyAsync(async () =>
+        private Task SaveProfileAsync() => this.RunBusyAsync(async () =>
                 {
-                    var customFolders = EditCustomPaths
-                        .Select(item => item.Path.Trim())
-                        .Where(path => path.Length > 0)
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .ToList();
-                    var validationError = ValidateEditor(customFolders);
+                    var customFolders = this.EditCustomPaths.Select(item => item.Path.Trim()).Where(path => path.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    var validationError = this.ValidateEditor(customFolders);
 
                     if (validationError is not null)
                     {
-                        ReportError(validationError);
+                        this.ReportError(validationError);
                         return;
                     }
 
-                    var edited = (_editingOriginal ?? new BackupProfile()) with
+                    var edited = (this.editingOriginal ?? new BackupProfile()) with
                     {
-                        GameName = EditGameName.Trim(),
-                        UsesVortex = EditUsesVortex,
+                        GameName = this.EditGameName.Trim(),
+                        UsesVortex = this.EditUsesVortex,
 
                         // A profile without Vortex keeps no Vortex paths, so nothing offers or backs them up.
-                        VortexStagingPath = EditUsesVortex ? NullIfEmpty(EditVortexStagingPath) : null,
-                        GameRootPath = NullIfEmpty(EditGameRootPath),
+                        VortexStagingPath = this.GetEditedStagingPath(),
+                        GameRootPath = NullIfEmpty(this.EditGameRootPath),
                         CustomFolders = customFolders,
-                        UseIgnoreList = EditUseIgnoreList,
-                        UseFullGameExportPath = EditUseFullGameExportPath,
-                        FullGameExportPath = NullIfEmpty(EditFullGameExportPath)
+                        UseIgnoreList = this.EditUseIgnoreList,
+                        UseFullGameExportPath = this.EditUseFullGameExportPath,
+                        FullGameExportPath = NullIfEmpty(this.EditFullGameExportPath)
                     };
 
-                    var updated = Profiles.Select(item => item.Profile).ToList();
+                    var updated = this.Profiles.Select(item => item.Profile).ToList();
                     var existingIndex = updated.FindIndex(profile => profile.Id == edited.Id);
 
                     if (existingIndex >= 0)
@@ -313,78 +318,75 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
                     else
                         updated.Add(edited);
 
-                    await _profileStore.SaveAsync(ProfilesFilePath, updated);
+                    await this.profileStore.SaveAsync(this.ProfilesFilePath, updated);
 
-                    ReplaceProfiles(updated);
+                    this.ReplaceProfiles(updated);
 
-                    IsEditing = false;
-                    ReportSuccess($"Profile \"{edited.GameName}\" saved.");
+                    this.IsEditing = false;
+                    this.ReportSuccess($"Profile \"{edited.GameName}\" saved.");
                 });
 
         [RelayCommand]
-        private Task DeleteProfileAsync(ProfileItemViewModel? item) => RunBusyAsync(async () =>
+        private Task DeleteProfileAsync(ProfileItemViewModel? item) => this.RunBusyAsync(async () =>
                 {
                     if (item is null)
                         return;
 
-                    var updated = Profiles
-                        .Select(profileItem => profileItem.Profile)
-                        .Where(profile => profile.Id != item.Profile.Id)
-                        .ToList();
+                    var updated = this.Profiles.Select(profileItem => profileItem.Profile).Where(profile => profile.Id != item.Profile.Id).ToList();
 
-                    await _profileStore.SaveAsync(ProfilesFilePath, updated);
+                    await this.profileStore.SaveAsync(this.ProfilesFilePath, updated);
 
-                    ReplaceProfiles(updated);
+                    this.ReplaceProfiles(updated);
 
-                    if (_editingProfileId == item.Profile.Id)
-                        IsEditing = false;
+                    if (this.editingProfileId == item.Profile.Id)
+                        this.IsEditing = false;
 
-                    ReportSuccess($"Profile \"{item.GameName}\" deleted.");
+                    this.ReportSuccess($"Profile \"{item.GameName}\" deleted.");
                 });
 
         [RelayCommand]
-        private void BrowseVortexStagingPath() => PickInto(EditVortexStagingPath, path => EditVortexStagingPath = path);
+        private void BrowseVortexStagingPath() => this.PickInto(this.EditVortexStagingPath, path => this.EditVortexStagingPath = path);
 
         [RelayCommand]
-        private void BrowseGameRootPath() => PickInto(EditGameRootPath, path => EditGameRootPath = path);
+        private void BrowseGameRootPath() => this.PickInto(this.EditGameRootPath, path => this.EditGameRootPath = path);
 
         [RelayCommand]
-        private void BrowseFullGameExportPath() => PickInto(EditFullGameExportPath, path => EditFullGameExportPath = path);
+        private void BrowseFullGameExportPath() => this.PickInto(this.EditFullGameExportPath, path => this.EditFullGameExportPath = path);
 
         [RelayCommand]
         private void AddCustomFolder()
         {
-            PickInto(LastCustomDirectory(), AddCustomPath);
+            this.PickInto(this.LastCustomDirectory(), this.AddCustomPath);
         }
 
         [RelayCommand]
         private void AddCustomFiles()
         {
-            foreach (var path in _filePickerService.PickFiles(LastCustomDirectory()))
-                AddCustomPath(path);
+            foreach (var path in this.filePickerService.PickFiles(this.LastCustomDirectory()))
+                this.AddCustomPath(path);
         }
 
         [RelayCommand]
         private void RemoveCustomPath(CustomPathItemViewModel? item)
         {
             if (item is not null)
-                EditCustomPaths.Remove(item);
+                this.EditCustomPaths.Remove(item);
         }
 
         private void AddCustomPath(string path)
         {
-            if (EditCustomPaths.Any(item => string.Equals(item.Path.Trim(), path.Trim(), StringComparison.OrdinalIgnoreCase)))
+            if (this.EditCustomPaths.Any(item => string.Equals(item.Path.Trim(), path.Trim(), StringComparison.OrdinalIgnoreCase)))
                 return;
 
-            EditCustomPaths.Add(new CustomPathItemViewModel(path, _pathDriveService));
+            this.EditCustomPaths.Add(new CustomPathItemViewModel(path, this.pathDriveService));
         }
 
         private void SetEditCustomPaths(IEnumerable<string> paths)
         {
-            EditCustomPaths.Clear();
+            this.EditCustomPaths.Clear();
 
             foreach (var path in paths)
-                AddCustomPath(path);
+                this.AddCustomPath(path);
         }
 
         /// <summary>
@@ -392,125 +394,148 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
         /// </summary>
         private string? LastCustomDirectory()
         {
-            var last = EditCustomPaths.LastOrDefault()?.Path;
+            var last = this.EditCustomPaths.LastOrDefault()?.Path;
 
             if (string.IsNullOrWhiteSpace(last))
                 return null;
 
-            return File.Exists(last) ? Path.GetDirectoryName(last) : last;
+            if (File.Exists(last))
+                return Path.GetDirectoryName(last);
+
+            return last;
         }
 
         [RelayCommand]
         private void ToggleFind()
         {
-            IsFindVisible = !IsFindVisible;
+            this.IsFindVisible = !this.IsFindVisible;
 
-            if (!IsFindVisible)
+            if (!this.IsFindVisible)
                 return;
 
-            IsEditing = false;
-            RebuildFindablePaths();
+            this.IsEditing = false;
+            this.RebuildFindablePaths();
         }
 
         [RelayCommand]
-        private Task FindOnOtherDisksAsync() => RunBusyAsync(async () =>
+        private Task FindOnOtherDisksAsync() => this.RunBusyAsync(async () =>
                 {
-                    ClearFindResults();
+                    this.ClearFindResults();
 
-                    if (SelectedFindPath is null)
+                    if (this.SelectedFindPath is null)
                     {
-                        ReportError("Select a path to look for.");
+                        this.ReportError("Select a path to look for.");
                         return;
                     }
 
-                    var path = SelectedFindPath.Path;
-                    var found = await Task.Run(() => _pathDriveService.FindOnOtherDrives(path));
+                    var path = this.SelectedFindPath.Path;
+                    var found = await Task.Run(() => this.pathDriveService.FindOnOtherDrives(path));
 
                     foreach (var candidate in found)
-                        FoundCandidates.Add(candidate);
+                        this.FoundCandidates.Add(candidate);
 
-                    OnPropertyChanged(nameof(HasCandidates));
+                    this.OnPropertyChanged(nameof(this.HasCandidates));
 
-                    SelectedCandidate = FoundCandidates.FirstOrDefault();
-                    FindMessage = found.Count == 0
-                        ? "This path was not found on any other disk."
-                        : $"Found on {found.Count} other disk(s). Choose the new path and save it.";
+                    this.SelectedCandidate = this.FoundCandidates.FirstOrDefault();
+                    this.FindMessage = $"Found on {found.Count} other disk(s). Choose the new path and save it.";
+
+                    if (found.Count == 0)
+                        this.FindMessage = "This path was not found on any other disk.";
                 });
 
         [RelayCommand]
-        private Task ApplyCandidateAsync() => RunBusyAsync(async () =>
+        private Task ApplyCandidateAsync() => this.RunBusyAsync(async () =>
                 {
-                    if (SelectedFindPath is null || string.IsNullOrWhiteSpace(SelectedCandidate))
+                    if (this.SelectedFindPath is null || string.IsNullOrWhiteSpace(this.SelectedCandidate))
                     {
-                        ReportError("Select the found path to save.");
+                        this.ReportError("Select the found path to save.");
                         return;
                     }
 
-                    var entry = SelectedFindPath;
-                    var candidate = SelectedCandidate;
+                    var entry = this.SelectedFindPath;
+                    var candidate = this.SelectedCandidate;
 
-                    var updated = Profiles
-                        .Select(item => item.Profile.Id == entry.ProfileId ? WithPath(item.Profile, entry, candidate) : item.Profile)
-                        .ToList();
+                    var updated = this.Profiles.Select(item => WithPathIfMatching(item.Profile, entry, candidate)).ToList();
 
-                    await _profileStore.SaveAsync(ProfilesFilePath, updated);
+                    await this.profileStore.SaveAsync(this.ProfilesFilePath, updated);
 
-                    ReplaceProfiles(updated);
+                    this.ReplaceProfiles(updated);
 
-                    IsFindVisible = false;
-                    ReportSuccess($"Path for \"{entry.GameName}\" ({entry.KindLabel}) changed to {candidate}.");
+                    this.IsFindVisible = false;
+                    this.ReportSuccess($"Path for \"{entry.GameName}\" ({entry.KindLabel}) changed to {candidate}.");
                 });
 
-        private static BackupProfile WithPath(BackupProfile profile, ProfilePathEntry entry, string newPath)
+        private static BackupProfile WithPathIfMatching(BackupProfile profile, ProfilePathEntry entry, string newPath)
         {
-            return entry.Kind switch
+            if (profile.Id != entry.ProfileId)
+                return profile;
+
+            switch (entry.Kind)
             {
-                ProfilePathKind.VortexStaging => profile with { VortexStagingPath = newPath },
-                ProfilePathKind.GameRoot => profile with { GameRootPath = newPath },
-                _ => profile with
-                {
-                    CustomFolders = profile.CustomFolders
-                        .Select(folder => string.Equals(folder, entry.Path, StringComparison.Ordinal) ? newPath : folder)
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .ToList()
-                }
-            };
+                case ProfilePathKind.VortexStaging:
+                    return profile with { VortexStagingPath = newPath };
+
+                case ProfilePathKind.GameRoot:
+                    return profile with { GameRootPath = newPath };
+
+                default:
+                    return profile with { CustomFolders = [.. profile.CustomFolders.Select(folder => ReplaceIfSame(folder, entry.Path, newPath)).Distinct(StringComparer.OrdinalIgnoreCase)] };
+            }
+        }
+
+        private static string ReplaceIfSame(string folder, string oldPath, string newPath)
+        {
+            if (string.Equals(folder, oldPath, StringComparison.Ordinal))
+                return newPath;
+
+            return folder;
+        }
+
+        /// <summary>
+        /// A profile without Vortex keeps no staging path, so nothing offers or backs it up.
+        /// </summary>
+        private string? GetEditedStagingPath()
+        {
+            if (!this.EditUsesVortex)
+                return null;
+
+            return NullIfEmpty(this.EditVortexStagingPath);
         }
 
         private void RebuildFindablePaths()
         {
-            FindablePaths.Clear();
-            ClearFindResults();
+            this.FindablePaths.Clear();
+            this.ClearFindResults();
 
-            foreach (var profile in Profiles.Select(item => item.Profile))
+            foreach (var profile in this.Profiles.Select(item => item.Profile))
             {
                 if (profile.UsesVortex)
-                    AddFindable(profile, ProfilePathKind.VortexStaging, profile.VortexStagingPath);
+                    this.AddFindable(profile, ProfilePathKind.VortexStaging, profile.VortexStagingPath);
 
-                AddFindable(profile, ProfilePathKind.GameRoot, profile.GameRootPath);
+                this.AddFindable(profile, ProfilePathKind.GameRoot, profile.GameRootPath);
 
                 foreach (var folder in profile.CustomFolders)
-                    AddFindable(profile, ProfilePathKind.CustomFolder, folder);
+                    this.AddFindable(profile, ProfilePathKind.CustomFolder, folder);
             }
 
-            SelectedFindPath = FindablePaths.FirstOrDefault();
+            this.SelectedFindPath = this.FindablePaths.FirstOrDefault();
 
-            if (FindablePaths.Count == 0)
-                FindMessage = "No profile has a path on a drive yet.";
+            if (this.FindablePaths.Count == 0)
+                this.FindMessage = "No profile has a path on a drive yet.";
         }
 
         private void AddFindable(BackupProfile profile, ProfilePathKind kind, string? path)
         {
-            if (_pathDriveService.GetDrive(path) is not null)
-                FindablePaths.Add(new ProfilePathEntry(profile.Id, profile.GameName, kind, path!));
+            if (this.pathDriveService.GetDrive(path) is not null)
+                this.FindablePaths.Add(new ProfilePathEntry(profile.Id, profile.GameName, kind, path!));
         }
 
         private void ClearFindResults()
         {
-            FoundCandidates.Clear();
-            SelectedCandidate = null;
-            FindMessage = null;
-            OnPropertyChanged(nameof(HasCandidates));
+            this.FoundCandidates.Clear();
+            this.SelectedCandidate = null;
+            this.FindMessage = null;
+            this.OnPropertyChanged(nameof(this.HasCandidates));
         }
 
         private void SwapDrive(string? newDrive, string currentPath, Action<string> apply, string propertyName)
@@ -520,28 +545,28 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
 
             try
             {
-                apply(_pathDriveService.ReplaceDrive(currentPath, newDrive));
+                apply(this.pathDriveService.ReplaceDrive(currentPath, newDrive));
             }
             catch (ArgumentException exception)
             {
-                ReportError(exception.Message);
-                OnPropertyChanged(propertyName);
+                this.ReportError(exception.Message);
+                this.OnPropertyChanged(propertyName);
             }
         }
 
         private void ReplaceProfiles(IEnumerable<BackupProfile> profiles)
         {
-            Profiles.Clear();
+            this.Profiles.Clear();
 
             foreach (var profile in profiles.OrderBy(profile => profile.GameName, StringComparer.CurrentCultureIgnoreCase))
-                Profiles.Add(new ProfileItemViewModel(profile));
+                this.Profiles.Add(new ProfileItemViewModel(profile));
 
-            OnPropertyChanged(nameof(HasNoProfiles));
+            this.OnPropertyChanged(nameof(this.HasNoProfiles));
         }
 
         private void PickInto(string? initialPath, Action<string> apply)
         {
-            var selected = _folderPickerService.PickFolder(initialPath);
+            var selected = this.folderPickerService.PickFolder(initialPath);
 
             if (!string.IsNullOrWhiteSpace(selected))
                 apply(selected);
@@ -549,7 +574,7 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
 
         private string? ValidateEditor(List<string> customFolders)
         {
-            var name = EditGameName.Trim();
+            var name = this.EditGameName.Trim();
 
             if (name.Length == 0)
                 return "Game name cannot be empty.";
@@ -557,28 +582,25 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
             if (VortexAppDataBackup.IsReservedName(name))
                 return $"\"{VortexAppDataBackup.FolderName}\" is reserved for the shared Vortex AppData backups. Choose another game name.";
 
-            var duplicate = Profiles.Any(item =>
-                item.Profile.Id != _editingProfileId &&
-                string.Equals(item.GameName, name, StringComparison.OrdinalIgnoreCase));
+            var duplicate = this.Profiles.Any(item => item.Profile.Id != this.editingProfileId && string.Equals(item.GameName, name, StringComparison.OrdinalIgnoreCase));
 
             if (duplicate)
                 return $"A profile named \"{name}\" already exists.";
 
-            var hasStaging = EditUsesVortex && !string.IsNullOrWhiteSpace(EditVortexStagingPath);
+            var hasStaging = this.EditUsesVortex && !string.IsNullOrWhiteSpace(this.EditVortexStagingPath);
 
-            if (!hasStaging &&
-                string.IsNullOrWhiteSpace(EditGameRootPath) &&
-                customFolders.Count == 0)
+            if (!hasStaging && string.IsNullOrWhiteSpace(this.EditGameRootPath) && customFolders.Count == 0)
             {
-                return EditUsesVortex
-                    ? "Specify at least one source: Vortex staging folder, game folder or a custom path."
-                    : "Specify at least one source: game folder or a custom path.";
+                if (this.EditUsesVortex)
+                    return "Specify at least one source: Vortex staging folder, game folder or a custom path.";
+
+                return "Specify at least one source: game folder or a custom path.";
             }
 
-            if (EditUseFullGameExportPath && string.IsNullOrWhiteSpace(EditFullGameExportPath))
+            if (this.EditUseFullGameExportPath && string.IsNullOrWhiteSpace(this.EditFullGameExportPath))
                 return "Choose the export folder for full game backups, or turn the option off.";
 
-            if (EditUseFullGameExportPath && string.IsNullOrWhiteSpace(EditGameRootPath))
+            if (this.EditUseFullGameExportPath && string.IsNullOrWhiteSpace(this.EditGameRootPath))
                 return "A full game backup needs the game folder. Set it, or turn the export folder off.";
 
             return null;
@@ -588,7 +610,10 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Dashboard
         {
             var trimmed = value.Trim();
 
-            return trimmed.Length == 0 ? null : trimmed;
+            if (trimmed.Length == 0)
+                return null;
+
+            return trimmed;
         }
     }
 }

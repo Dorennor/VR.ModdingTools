@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 using Microsoft.Win32.SafeHandles;
 
-namespace UniversalBackupTool.Services
+namespace UniversalBackupTool.Service.Services.FileSystem
 {
     /// <summary>
     /// Hardlink count and file identity, which .NET does not expose. Opens the file with no access rights
@@ -21,7 +21,11 @@ namespace UniversalBackupTool.Services
             if (!OperatingSystem.IsWindows())
                 return (1, null);
 
-            var nativePath = path.Length >= 260 && !path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\" + path : path;
+            // Paths of 260 characters or more need the \\?\ prefix; UNC paths (\\server\share) are left as they are.
+            var nativePath = path;
+
+            if (path.Length >= 260 && !path.StartsWith(@"\\", StringComparison.Ordinal))
+                nativePath = @"\\?\" + path;
 
             using var handle = CreateFileW(
                 nativePath,
@@ -36,22 +40,8 @@ namespace UniversalBackupTool.Services
                 return (1, null);
 
             var fileId = $"{info.VolumeSerialNumber:X8}-{info.FileIndexHigh:X8}{info.FileIndexLow:X8}";
-            return ((int)Math.Max(1, info.NumberOfLinks), fileId);
-        }
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct ByHandleFileInformation
-        {
-            public uint FileAttributes;
-            public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime;
-            public System.Runtime.InteropServices.ComTypes.FILETIME LastAccessTime;
-            public System.Runtime.InteropServices.ComTypes.FILETIME LastWriteTime;
-            public uint VolumeSerialNumber;
-            public uint FileSizeHigh;
-            public uint FileSizeLow;
-            public uint NumberOfLinks;
-            public uint FileIndexHigh;
-            public uint FileIndexLow;
+            return ((int)Math.Max(1, info.NumberOfLinks), fileId);
         }
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]

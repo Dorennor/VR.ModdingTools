@@ -6,21 +6,21 @@ namespace UniversalBackupTool.Tests
     [TestFixture]
     public class SnapshotStoreTests
     {
-        private string _directory = string.Empty;
-        private JsonSnapshotStore _store = null!;
+        private string directory = string.Empty;
+        private JsonSnapshotStore store = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _directory = Path.Combine(Path.GetTempPath(), "ubt-snapshots-" + Guid.NewGuid().ToString("N"));
-            _store = new JsonSnapshotStore();
+            this.directory = Path.Combine(Path.GetTempPath(), "ubt-snapshots-" + Guid.NewGuid().ToString("N"));
+            this.store = new JsonSnapshotStore();
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (Directory.Exists(_directory))
-                Directory.Delete(_directory, recursive: true);
+            if (Directory.Exists(this.directory))
+                Directory.Delete(this.directory, recursive: true);
         }
 
         private static SnapshotData CreateSnapshot(Guid id)
@@ -35,7 +35,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Load_MissingFile_ReturnsNull()
         {
-            Assert.That(await _store.LoadAsync(_directory, Guid.NewGuid()), Is.Null);
+            Assert.That(await this.store.LoadAsync(this.directory, Guid.NewGuid()), Is.Null);
         }
 
         [Test]
@@ -44,8 +44,8 @@ namespace UniversalBackupTool.Tests
             var id = Guid.NewGuid();
             var snapshot = CreateSnapshot(id);
 
-            await _store.SaveAsync(_directory, snapshot);
-            var loaded = await _store.LoadAsync(_directory, id);
+            await this.store.SaveAsync(this.directory, snapshot);
+            var loaded = await this.store.LoadAsync(this.directory, id);
 
             Assert.That(loaded, Is.Not.Null);
             Assert.That(loaded!.Data.ProfileId, Is.EqualTo(id));
@@ -56,9 +56,9 @@ namespace UniversalBackupTool.Tests
         public async Task Load_KeysAreCaseInsensitive()
         {
             var id = Guid.NewGuid();
-            await _store.SaveAsync(_directory, CreateSnapshot(id));
+            await this.store.SaveAsync(this.directory, CreateSnapshot(id));
 
-            var loaded = await _store.LoadAsync(_directory, id);
+            var loaded = await this.store.LoadAsync(this.directory, id);
 
             Assert.That(loaded!.Data.Files.ContainsKey("GAME.EXE"), Is.True);
         }
@@ -67,13 +67,13 @@ namespace UniversalBackupTool.Tests
         public async Task Save_Overwrites_AndLeavesNoTempFile()
         {
             var id = Guid.NewGuid();
-            await _store.SaveAsync(_directory, CreateSnapshot(id));
-            await _store.SaveAsync(_directory, new SnapshotData(id, new Dictionary<string, FileMetadata>()));
+            await this.store.SaveAsync(this.directory, CreateSnapshot(id));
+            await this.store.SaveAsync(this.directory, new SnapshotData(id, []));
 
-            var loaded = await _store.LoadAsync(_directory, id);
+            var loaded = await this.store.LoadAsync(this.directory, id);
 
             Assert.That(loaded!.Data.Files, Is.Empty);
-            Assert.That(Directory.GetFiles(_directory, "*.tmp"), Is.Empty);
+            Assert.That(Directory.GetFiles(this.directory, "*.tmp"), Is.Empty);
         }
 
         [Test]
@@ -82,25 +82,25 @@ namespace UniversalBackupTool.Tests
             var first = Guid.NewGuid();
             var second = Guid.NewGuid();
 
-            await _store.SaveAsync(_directory, CreateSnapshot(first));
+            await this.store.SaveAsync(this.directory, CreateSnapshot(first));
 
-            Assert.That(await _store.LoadAsync(_directory, second), Is.Null);
+            Assert.That(await this.store.LoadAsync(this.directory, second), Is.Null);
         }
 
         [Test]
         public async Task Load_CorruptedFile_ReturnsNull()
         {
             var id = Guid.NewGuid();
-            Directory.CreateDirectory(_directory);
-            await File.WriteAllTextAsync(Path.Combine(_directory, id.ToString("D") + ".json"), "{ not json");
+            Directory.CreateDirectory(this.directory);
+            await File.WriteAllTextAsync(Path.Combine(this.directory, id.ToString("D") + ".json"), "{ not json");
 
-            Assert.That(await _store.LoadAsync(_directory, id), Is.Null);
+            Assert.That(await this.store.LoadAsync(this.directory, id), Is.Null);
         }
 
         [Test]
         public void Save_EmptyDirectory_Throws()
         {
-            Assert.That(async () => await _store.SaveAsync("", CreateSnapshot(Guid.NewGuid())), Throws.ArgumentException);
+            Assert.That(async () => await this.store.SaveAsync("", CreateSnapshot(Guid.NewGuid())), Throws.ArgumentException);
         }
     }
 }

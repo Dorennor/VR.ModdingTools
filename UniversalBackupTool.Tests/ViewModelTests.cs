@@ -1,164 +1,66 @@
-using UniversalBackupTool.Interface.Interfaces.Appearance;
-using UniversalBackupTool.Interface.Interfaces.Backups;
-using UniversalBackupTool.Interface.Interfaces.Dialogs;
-using UniversalBackupTool.Interface.Interfaces.Paths;
 using UniversalBackupTool.Interface.Interfaces.Profiles;
-using UniversalBackupTool.Interface.Interfaces.Vortex;
 using UniversalBackupTool.Model.Models.Backups;
-using UniversalBackupTool.Model.Models.Jobs;
 using UniversalBackupTool.Model.Models.Operations;
 using UniversalBackupTool.Model.Models.Profiles;
 using UniversalBackupTool.Model.Models.Settings;
+using UniversalBackupTool.Service.Services.Backups;
 using UniversalBackupTool.Service.Services.Operations;
 using UniversalBackupTool.Service.Services.Paths;
 using UniversalBackupTool.Service.Services.Profiles;
 using UniversalBackupTool.Service.Services.Settings;
 using UniversalBackupTool.Service.Services.Snapshots;
+using UniversalBackupTool.Tests.Commons;
 using UniversalBackupTool.ViewModel.ViewModels.Backup;
 using UniversalBackupTool.ViewModel.ViewModels.Dashboard;
 using UniversalBackupTool.ViewModel.ViewModels.Settings;
 
 namespace UniversalBackupTool.Tests
 {
-    internal sealed class FakeBackupJobRunner : IBackupJobRunner
-    {
-        public Func<IReadOnlyList<BackupProfile>, BackupOptions, BackupBatchResult> OnRun { get; set; } =
-            (profiles, _) => new BackupBatchResult(
-                profiles.Select(profile => new BackupResult(profile.GameName, "dir", 1, [], [])).ToList(),
-                [],
-                profiles.Count);
-
-        public int RunCount { get; private set; }
-
-        public BackupOptions? LastOptions { get; private set; }
-
-        public Task<BackupBatchResult> RunBackupAsync(IReadOnlyList<BackupProfile> profiles, BackupOptions options, AppSettings settings, IProgress<BackupProgress>? progress = null, CancellationToken cancellationToken = default)
-        {
-            RunCount++;
-            LastOptions = options;
-            return Task.FromResult(OnRun(profiles, options));
-        }
-
-        public IReadOnlyList<ExistingFullGameArchive> ExistingFullGameArchives { get; set; } = [];
-
-        public Action<IReadOnlyList<BackupProfile>>? OnFindArchives { get; set; }
-
-        public IReadOnlyList<ExistingFullGameArchive> FindExistingFullGameArchives(IReadOnlyList<BackupProfile> profiles)
-        {
-            OnFindArchives?.Invoke(profiles);
-            return ExistingFullGameArchives;
-        }
-
-        public Task<BackupBatchResult> ResumeBackupAsync(ActiveBackupJob job, AppSettings settings, IProgress<BackupProgress>? progress = null, CancellationToken cancellationToken = default)
-            => Task.FromResult(new BackupBatchResult([], [], 0));
-    }
-
-    internal sealed class FakeDialogs : IFolderPickerService, IFilePickerService, IConfirmationService
-    {
-        public string? NextFolder { get; set; }
-
-        public List<string> NextFiles { get; } = [];
-
-        public bool ConfirmResult { get; set; } = true;
-
-        public string? PickFolder(string? initialPath = null) => NextFolder;
-
-        public IReadOnlyList<string> PickFiles(string? initialDirectory = null) => NextFiles.ToList();
-
-        public string? LastConfirmMessage { get; private set; }
-
-        public bool Confirm(string title, string message)
-        {
-            LastConfirmMessage = message;
-            return ConfirmResult;
-        }
-    }
-
-    internal sealed class FakeThemeService : IThemeService
-    {
-        public List<AppTheme> Applied { get; } = [];
-
-        public void Apply(AppTheme theme) => Applied.Add(theme);
-    }
-
-    /// <summary>
-    /// Every game has everything, for tests that are not about installed games.
-    /// </summary>
-    internal sealed class FakeGamePresence : IGamePresenceService
-    {
-        public GamePresence CheckFoldersExist(BackupProfile profile) => GamePresence.Unknown(profile.Id);
-
-        public Task<IReadOnlyList<GamePresence>> CheckAsync(IReadOnlyCollection<BackupProfile> profiles) =>
-            Task.FromResult<IReadOnlyList<GamePresence>>(profiles.Select(profile => GamePresence.Unknown(profile.Id)).ToList());
-    }
-
-    /// <summary>
-    /// A leftover folder: it exists, but the full check, which takes a while, says the game is gone.
-    /// </summary>
-    internal sealed class SlowLeftoverPresence(Task gate) : IGamePresenceService
-    {
-        public GamePresence CheckFoldersExist(BackupProfile profile) => new(profile.Id, true, true, false, false);
-
-        public async Task<IReadOnlyList<GamePresence>> CheckAsync(IReadOnlyCollection<BackupProfile> profiles)
-        {
-            await gate;
-
-            return profiles.Select(profile => new GamePresence(profile.Id, false, false, false, false)).ToList();
-        }
-    }
-
-    internal sealed class FakeVortexProcess : IVortexProcessService
-    {
-        public bool IsRunning { get; set; }
-
-        public bool IsVortexRunning() => IsRunning;
-    }
-
-    internal sealed class FakeDrives : ISystemPathsProvider
-    {
-        public IReadOnlyList<string> GetAvailableDrives() => ["C:", "D:"];
-
-        public bool PathExists(string path) => false;
-    }
-
     [TestFixture]
     public class ViewModelTests
     {
-        private string _root = string.Empty;
-        private FakeStoragePathsProvider _paths = null!;
-        private OperationOutputService _output = null!;
-        private OperationCoordinator _coordinator = null!;
-        private FakeDialogs _dialogs = null!;
-        private FakeBackupJobRunner _runner = null!;
-        private FakeVortexProcess _vortex = null!;
-        private IGamePresenceService _presence = null!;
+        private string root = string.Empty;
+        private FakeStoragePathsProvider paths = null!;
+        private OperationOutputService output = null!;
+        private OperationCoordinator coordinator = null!;
+        private FakeDialogs dialogs = null!;
+        private FakeBackupJobRunner runner = null!;
+        private FakeVortexProcess vortex = null!;
+        private IGamePresenceService presence = null!;
 
         private const int RealGameBytes = 11 * 1024 * 1024;
 
         [SetUp]
         public void SetUp()
         {
-            _root = TestDirectoryFactory.CreateTemporaryDirectory();
-            _paths = new FakeStoragePathsProvider(_root);
-            _output = new OperationOutputService();
-            _coordinator = new OperationCoordinator(_output);
-            _dialogs = new FakeDialogs();
-            _runner = new FakeBackupJobRunner();
-            _vortex = new FakeVortexProcess();
-            _presence = new FakeGamePresence();
+            this.root = TestDirectoryFactory.CreateTemporaryDirectory();
+            this.paths = new FakeStoragePathsProvider(this.root);
+            this.output = new OperationOutputService();
+            this.coordinator = new OperationCoordinator(this.output);
+            this.dialogs = new FakeDialogs();
+            this.runner = new FakeBackupJobRunner();
+            this.vortex = new FakeVortexProcess();
+            this.presence = new FakeGamePresence();
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (Directory.Exists(_root))
-                Directory.Delete(_root, recursive: true);
+            if (Directory.Exists(this.root))
+                Directory.Delete(this.root, recursive: true);
+        }
+
+        private SettingsViewModel CreateSettingsViewModel(JsonSettingsStore store, FakeThemeService theme)
+        {
+            var appDataBackup = new AppDataBackupService(this.paths, new FakeSafetyBackupService(), TimeProvider.System);
+
+            return new SettingsViewModel(store, this.paths, this.dialogs, this.dialogs, this.dialogs, appDataBackup, new FakeShellService(), theme, this.coordinator, this.output);
         }
 
         private async Task SaveProfilesAsync(params string[] names)
         {
-            var profiles = names.Select(name => new BackupProfile { GameName = name, VortexStagingPath = Path.Combine(_root, name) }).ToList();
-            await new JsonProfileStore().SaveAsync(_paths.GetPaths().ProfilesFilePath, profiles);
+            var profiles = names.Select(name => new BackupProfile { GameName = name, VortexStagingPath = Path.Combine(this.root, name) }).ToList();
+            await new JsonProfileStore().SaveAsync(this.paths.GetPaths().ProfilesFilePath, profiles);
         }
 
         /// <summary>
@@ -169,20 +71,20 @@ namespace UniversalBackupTool.Tests
             var profiles = games.Select(name => new BackupProfile
             {
                 GameName = name,
-                VortexStagingPath = Path.Combine(_root, name),
+                VortexStagingPath = Path.Combine(this.root, name),
                 UseFullGameExportPath = true,
-                FullGameExportPath = Path.Combine(_root, "Export")
+                FullGameExportPath = Path.Combine(this.root, "Export")
             }).ToList();
-            await new JsonProfileStore().SaveAsync(_paths.GetPaths().ProfilesFilePath, profiles);
+            await new JsonProfileStore().SaveAsync(this.paths.GetPaths().ProfilesFilePath, profiles);
 
-            return await LoadBackupAsync();
+            return await this.LoadBackupAsync();
         }
 
         private async Task<BackupViewModel> CreateBackupAsync(params string[] games)
         {
-            await SaveProfilesAsync(games);
+            await this.SaveProfilesAsync(games);
 
-            return await LoadBackupAsync();
+            return await this.LoadBackupAsync();
         }
 
         private async Task<BackupViewModel> LoadBackupAsync()
@@ -190,22 +92,23 @@ namespace UniversalBackupTool.Tests
             var viewModel = new BackupViewModel(
                 new JsonProfileStore(),
                 new JsonSettingsStore(),
-                _paths,
-                _runner,
+                this.paths,
+                this.runner,
                 new FakeJobStateService(),
-                _dialogs,
-                _vortex,
-                _presence,
-                _coordinator,
-                _output);
+                this.dialogs,
+                this.vortex,
+                this.presence,
+                this.coordinator,
+                this.output);
 
             await viewModel.LoadCommand.ExecuteAsync(null);
+
             return viewModel;
         }
 
         private string CreateGameFolder(string name, int sizeBytes)
         {
-            var folder = Path.Combine(_root, name);
+            var folder = Path.Combine(this.root, name);
             Directory.CreateDirectory(folder);
             using var stream = File.Create(Path.Combine(folder, "game.bin"));
             stream.SetLength(sizeBytes);
@@ -213,12 +116,12 @@ namespace UniversalBackupTool.Tests
             return folder;
         }
 
-        private void UseRealPresenceCheck() => _presence = new GamePresenceService(new JsonSnapshotStore(), _paths);
+        private void UseRealPresenceCheck() => this.presence = new GamePresenceService(new JsonSnapshotStore(), this.paths);
 
         private BackupProfile InstalledGame(string name, string? exportFolder = null) => new()
         {
             GameName = name,
-            GameRootPath = CreateGameFolder(name, RealGameBytes),
+            GameRootPath = this.CreateGameFolder(name, RealGameBytes),
             UseFullGameExportPath = exportFolder is not null,
             FullGameExportPath = exportFolder
         };
@@ -226,34 +129,33 @@ namespace UniversalBackupTool.Tests
         private BackupProfile UninstalledGame(string name) => new()
         {
             GameName = name,
-            GameRootPath = Path.Combine(_root, "Uninstalled", name)
+            GameRootPath = Path.Combine(this.root, "Uninstalled", name)
         };
 
-        private BackupProfile ModsOnlyGame(string name) => UninstalledGame(name) with { VortexStagingPath = Path.GetDirectoryName(CreateGameFolder(Path.Combine("Staging", name, "Mod"), 10)) };
+        private BackupProfile ModsOnlyGame(string name) => this.UninstalledGame(name) with { VortexStagingPath = Path.GetDirectoryName(this.CreateGameFolder(Path.Combine("Staging", name, "Mod"), 10)) };
 
         private async Task<BackupViewModel> LoadCheckedBackupAsync(params BackupProfile[] profiles)
         {
-            UseRealPresenceCheck();
-            await new JsonProfileStore().SaveAsync(_paths.GetPaths().ProfilesFilePath, profiles);
+            this.UseRealPresenceCheck();
+            await new JsonProfileStore().SaveAsync(this.paths.GetPaths().ProfilesFilePath, profiles);
 
-            var viewModel = await LoadBackupAsync();
+            var viewModel = await this.LoadBackupAsync();
             await viewModel.InstalledGamesCheck;
 
             return viewModel;
         }
 
-        private static BackupTargetItemViewModel Target(BackupViewModel viewModel, string name) =>
-            viewModel.Targets.Single(target => target.GameName == name);
+        private static BackupTargetItemViewModel Target(BackupViewModel viewModel, string name) => viewModel.Targets.Single(target => target.GameName == name);
 
         [Test]
         public async Task HideUninstalled_IsOnByDefault_AndHidesGamesWithNothingToBackUp()
         {
-            var viewModel = await LoadCheckedBackupAsync(InstalledGame("Skyrim"), UninstalledGame("Fallout 4"));
+            var viewModel = await this.LoadCheckedBackupAsync(this.InstalledGame("Skyrim"), this.UninstalledGame("Fallout 4"));
 
             Assert.Multiple(() =>
             {
                 Assert.That(viewModel.HideUninstalledGames, Is.True);
-                Assert.That(viewModel.VortexTargets.VisibleTargets.Select(target => target.GameName), Is.EqualTo(new[] { "Skyrim" }));
+                Assert.That(viewModel.VortexTargets.VisibleTargets.Select(target => target.GameName), Is.EqualTo(["Skyrim"]));
                 Assert.That(viewModel.VortexTargets.Summary, Is.EqualTo("0 of 1 selected"));
                 Assert.That(viewModel.HiddenGamesSummary, Does.Contain("Fallout 4"));
             });
@@ -262,7 +164,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task HideUninstalled_NoGameInstalled_ExplainsTheEmptyList()
         {
-            var viewModel = await LoadCheckedBackupAsync(UninstalledGame("Skyrim"));
+            var viewModel = await this.LoadCheckedBackupAsync(this.UninstalledGame("Skyrim"));
 
             Assert.Multiple(() =>
             {
@@ -274,13 +176,13 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task HideUninstalled_Off_ListsAndLabelsThem_AndTheChoiceIsSaved()
         {
-            var viewModel = await LoadCheckedBackupAsync(InstalledGame("Skyrim"), UninstalledGame("Fallout 4"));
+            var viewModel = await this.LoadCheckedBackupAsync(this.InstalledGame("Skyrim"), this.UninstalledGame("Fallout 4"));
 
             viewModel.HideUninstalledGames = false;
             await viewModel.HideSettingSave;
 
-            var settings = await new JsonSettingsStore().LoadAsync(_paths.GetPaths().SettingsFilePath);
-            var reloaded = await LoadBackupAsync();
+            var settings = await new JsonSettingsStore().LoadAsync(this.paths.GetPaths().SettingsFilePath);
+            var reloaded = await this.LoadBackupAsync();
             await reloaded.InstalledGamesCheck;
 
             Assert.Multiple(() =>
@@ -300,10 +202,10 @@ namespace UniversalBackupTool.Tests
         public async Task HideUninstalled_SavingKeepsTheOtherSettings()
         {
             var store = new JsonSettingsStore();
-            var settingsPath = _paths.GetPaths().SettingsFilePath;
-            await store.SaveAsync(settingsPath, AppSettings.Default(Path.Combine(_root, "Backups")) with { MaxPreservedBackupsPerGame = 7 });
+            var settingsPath = this.paths.GetPaths().SettingsFilePath;
+            await store.SaveAsync(settingsPath, AppSettings.Default(Path.Combine(this.root, "Backups")) with { MaxPreservedBackupsPerGame = 7 });
 
-            var viewModel = await LoadCheckedBackupAsync(InstalledGame("Skyrim"));
+            var viewModel = await this.LoadCheckedBackupAsync(this.InstalledGame("Skyrim"));
 
             // Changed on the Settings page after the Backup page was loaded.
             await store.SaveAsync(settingsPath, await store.LoadAsync(settingsPath) with { MaxPreservedBackupsPerGame = 9 });
@@ -323,7 +225,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task HidingAGame_DeselectsIt()
         {
-            var viewModel = await LoadCheckedBackupAsync(InstalledGame("Skyrim"), UninstalledGame("Fallout 4"));
+            var viewModel = await this.LoadCheckedBackupAsync(this.InstalledGame("Skyrim"), this.UninstalledGame("Fallout 4"));
             viewModel.HideUninstalledGames = false;
             Target(viewModel, "Fallout 4").IsSelected = true;
 
@@ -336,7 +238,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task ModsOnlyGame_StaysListed_WithItsGameComponentsLocked()
         {
-            var viewModel = await LoadCheckedBackupAsync(ModsOnlyGame("Skyrim"));
+            var viewModel = await this.LoadCheckedBackupAsync(this.ModsOnlyGame("Skyrim"));
             viewModel.IncludeStaging = true;
             viewModel.IncludeGameConfigs = true;
             viewModel.IncludeFullGame = true;
@@ -367,16 +269,16 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(_runner.LastOptions!.IncludeStaging, Is.True);
-                Assert.That(_runner.LastOptions.IncludeGameConfigs, Is.False);
-                Assert.That(_runner.LastOptions.IncludeFullGame, Is.False);
+                Assert.That(this.runner.LastOptions!.IncludeStaging, Is.True);
+                Assert.That(this.runner.LastOptions.IncludeGameConfigs, Is.False);
+                Assert.That(this.runner.LastOptions.IncludeFullGame, Is.False);
             });
         }
 
         [Test]
         public async Task LockedSwitch_KeepsTheUsersChoice_ForTheNextSelection()
         {
-            var viewModel = await LoadCheckedBackupAsync(ModsOnlyGame("Skyrim"), InstalledGame("Fallout 4"));
+            var viewModel = await this.LoadCheckedBackupAsync(this.ModsOnlyGame("Skyrim"), this.InstalledGame("Fallout 4"));
             viewModel.IncludeGameConfigs = true;
 
             Target(viewModel, "Skyrim").IsSelected = true;
@@ -390,7 +292,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Locks_FollowWhatTheSelectedGamesHave()
         {
-            var viewModel = await LoadCheckedBackupAsync(InstalledGame("No Export"), InstalledGame("With Export", Path.Combine(_root, "Export")));
+            var viewModel = await this.LoadCheckedBackupAsync(this.InstalledGame("No Export"), this.InstalledGame("With Export", Path.Combine(this.root, "Export")));
 
             Target(viewModel, "No Export").IsSelected = true;
 
@@ -411,13 +313,13 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task MixedSelection_TellsTheRunnerWhichGamesAreRestricted_AndAsksOnlyAboutInstalledArchives()
         {
-            var export = Path.Combine(_root, "Export");
-            var installed = InstalledGame("Fallout 4", export);
-            var modsOnly = ModsOnlyGame("Skyrim") with { UseFullGameExportPath = true, FullGameExportPath = export };
+            var export = Path.Combine(this.root, "Export");
+            var installed = this.InstalledGame("Fallout 4", export);
+            var modsOnly = this.ModsOnlyGame("Skyrim") with { UseFullGameExportPath = true, FullGameExportPath = export };
             IReadOnlyList<BackupProfile> asked = [];
-            _runner.OnFindArchives = profiles => asked = profiles;
+            this.runner.OnFindArchives = profiles => asked = profiles;
 
-            var viewModel = await LoadCheckedBackupAsync(installed, modsOnly);
+            var viewModel = await this.LoadCheckedBackupAsync(installed, modsOnly);
             viewModel.IncludeFullGame = true;
             Target(viewModel, "Fallout 4").IsSelected = true;
             Target(viewModel, "Skyrim").IsSelected = true;
@@ -426,9 +328,9 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(_runner.LastOptions!.IncludeFullGame, Is.True);
-                Assert.That(_runner.LastOptions.RestrictedGames![modsOnly.Id].HasGameFolder, Is.False);
-                Assert.That(asked.Select(profile => profile.GameName), Is.EqualTo(new[] { "Fallout 4" }));
+                Assert.That(this.runner.LastOptions!.IncludeFullGame, Is.True);
+                Assert.That(this.runner.LastOptions.RestrictedGames![modsOnly.Id].HasGameFolder, Is.False);
+                Assert.That(asked.Select(profile => profile.GameName), Is.EqualTo(["Fallout 4"]));
             });
         }
 
@@ -436,12 +338,12 @@ namespace UniversalBackupTool.Tests
         public async Task Backup_WaitsForTheFullCheck_BeforeDecidingWhatIsLocked()
         {
             var gate = new TaskCompletionSource();
-            var profile = UninstalledGame("Skyrim");
+            var profile = this.UninstalledGame("Skyrim");
 
-            _presence = new SlowLeftoverPresence(gate.Task);
-            await new JsonProfileStore().SaveAsync(_paths.GetPaths().ProfilesFilePath, [profile]);
+            this.presence = new SlowLeftoverPresence(gate.Task);
+            await new JsonProfileStore().SaveAsync(this.paths.GetPaths().ProfilesFilePath, [profile]);
 
-            var viewModel = await LoadBackupAsync();
+            var viewModel = await this.LoadBackupAsync();
             viewModel.HideUninstalledGames = false;
             await viewModel.HideSettingSave;
             viewModel.IncludeGameConfigs = true;
@@ -449,7 +351,7 @@ namespace UniversalBackupTool.Tests
             Target(viewModel, "Skyrim").IsSelected = true;
 
             var backup = viewModel.StartBackupCommand.ExecuteAsync(null);
-            Assert.That(_runner.RunCount, Is.Zero);
+            Assert.That(this.runner.RunCount, Is.Zero);
 
             gate.SetResult();
             await backup;
@@ -457,9 +359,9 @@ namespace UniversalBackupTool.Tests
             // The folder exists, so the first answer allowed Game configs; the full check found only leftovers.
             Assert.Multiple(() =>
             {
-                Assert.That(_runner.RunCount, Is.EqualTo(1));
-                Assert.That(_runner.LastOptions!.IncludeGameConfigs, Is.False);
-                Assert.That(_runner.LastOptions.IncludeVortexAppData, Is.True);
+                Assert.That(this.runner.RunCount, Is.EqualTo(1));
+                Assert.That(this.runner.LastOptions!.IncludeGameConfigs, Is.False);
+                Assert.That(this.runner.LastOptions.IncludeVortexAppData, Is.True);
             });
         }
 
@@ -468,8 +370,12 @@ namespace UniversalBackupTool.Tests
         public async Task HideUninstalled_Migration(int version, bool? stored, bool expected)
         {
             var store = new JsonSettingsStore();
-            var path = _paths.GetPaths().SettingsFilePath;
-            var field = stored is null ? string.Empty : $"\"ShowOnlyInstalledGames\": {stored.Value.ToString().ToLowerInvariant()}, ";
+            var path = this.paths.GetPaths().SettingsFilePath;
+            var field = string.Empty;
+
+            if (stored is not null)
+                field = $"\"ShowOnlyInstalledGames\": {stored.Value.ToString().ToLowerInvariant()}, ";
+
             await File.WriteAllTextAsync(path, $$"""{ "GoogleDriveBackupPath": "D:\\Backups", "VortexAppDataPath": "C:\\Vortex", {{field}}"DefaultsVersion": {{version}} }""");
 
             Assert.That((await store.LoadAsync(path)).ShowOnlyInstalledGames, Is.EqualTo(expected));
@@ -479,7 +385,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task SelectAll_TogglesBetweenSelectAndDeselect()
         {
-            var viewModel = await CreateBackupAsync("Skyrim", "Fallout 4", "Witcher 3");
+            var viewModel = await this.CreateBackupAsync("Skyrim", "Fallout 4", "Witcher 3");
 
             Assert.That(viewModel.VortexTargets.SelectAllButtonText, Is.EqualTo("Select all"));
 
@@ -504,15 +410,15 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task SelectAll_WithSearch_AffectsOnlyMatchingGames_AndClearResetsAll()
         {
-            var viewModel = await CreateBackupAsync("Skyrim", "Skyrim VR", "Fallout 4");
+            var viewModel = await this.CreateBackupAsync("Skyrim", "Skyrim VR", "Fallout 4");
 
             viewModel.TargetFilter = "sky";
             viewModel.VortexTargets.ToggleSelectAllCommand.Execute(null);
 
             Assert.Multiple(() =>
             {
-                Assert.That(viewModel.VortexTargets.VisibleTargets.Select(target => target.GameName), Is.EquivalentTo(new[] { "Skyrim", "Skyrim VR" }));
-                Assert.That(viewModel.Targets.Where(target => target.IsSelected).Select(target => target.GameName), Is.EquivalentTo(new[] { "Skyrim", "Skyrim VR" }));
+                Assert.That(viewModel.VortexTargets.VisibleTargets.Select(target => target.GameName), Is.EquivalentTo(["Skyrim", "Skyrim VR"]));
+                Assert.That(viewModel.Targets.Where(target => target.IsSelected).Select(target => target.GameName), Is.EquivalentTo(["Skyrim", "Skyrim VR"]));
             });
 
             viewModel.TargetFilter = string.Empty;
@@ -524,7 +430,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Components_AreAllOffByDefault()
         {
-            var viewModel = await CreateBackupAsync("Skyrim");
+            var viewModel = await this.CreateBackupAsync("Skyrim");
 
             Assert.Multiple(() =>
             {
@@ -539,7 +445,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task FinishedBackup_DeselectsGames_AndKeepsComponentToggles()
         {
-            var viewModel = await CreateBackupAsync("Skyrim", "Fallout 4");
+            var viewModel = await this.CreateBackupAsync("Skyrim", "Fallout 4");
             viewModel.VortexTargets.ToggleSelectAllCommand.Execute(null);
             viewModel.IncludeStaging = true;
             viewModel.IncludeGameConfigs = true;
@@ -549,8 +455,8 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(_runner.RunCount, Is.EqualTo(1));
-                Assert.That(_runner.LastOptions, Is.EqualTo(new BackupOptions(true, true, false, true)));
+                Assert.That(this.runner.RunCount, Is.EqualTo(1));
+                Assert.That(this.runner.LastOptions, Is.EqualTo(new BackupOptions(true, true, false, true)));
                 Assert.That(viewModel.Targets.Any(target => target.IsSelected), Is.False);
                 Assert.That(viewModel.IncludeStaging, Is.True);
                 Assert.That(viewModel.IncludeGameConfigs, Is.True);
@@ -562,10 +468,10 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task CancelledBackup_KeepsSelectionForRetry()
         {
-            var viewModel = await CreateBackupAsync("Skyrim");
+            var viewModel = await this.CreateBackupAsync("Skyrim");
             viewModel.VortexTargets.ToggleSelectAllCommand.Execute(null);
             viewModel.IncludeGameConfigs = true;
-            _runner.OnRun = (_, _) => throw new OperationCanceledException();
+            this.runner.OnRun = (_, _) => throw new OperationCanceledException();
 
             await viewModel.StartBackupCommand.ExecuteAsync(null);
 
@@ -573,18 +479,18 @@ namespace UniversalBackupTool.Tests
             {
                 Assert.That(viewModel.Targets.Single().IsSelected, Is.True);
                 Assert.That(viewModel.IncludeGameConfigs, Is.True);
-                Assert.That(_output.Entries.Any(entry => entry.Severity == OutputSeverity.Warning && entry.Message.Contains("cancelled")), Is.True);
+                Assert.That(this.output.Entries.Any(entry => entry.Severity == OutputSeverity.Warning && entry.Message.Contains("cancelled")), Is.True);
             });
         }
 
         [Test]
         public async Task StartBackup_WhileAnotherOperationRuns_IsRejected()
         {
-            var viewModel = await CreateBackupAsync("Skyrim");
+            var viewModel = await this.CreateBackupAsync("Skyrim");
             viewModel.VortexTargets.ToggleSelectAllCommand.Execute(null);
             viewModel.IncludeStaging = true;
 
-            using (_coordinator.TryBegin("Purge"))
+            using (this.coordinator.TryBegin("Purge"))
             {
                 Assert.That(viewModel.CanStartOperation, Is.False);
                 await viewModel.StartBackupCommand.ExecuteAsync(null);
@@ -592,8 +498,8 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(_runner.RunCount, Is.Zero);
-                Assert.That(_output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("Purge")), Is.True);
+                Assert.That(this.runner.RunCount, Is.Zero);
+                Assert.That(this.output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("Purge")), Is.True);
                 Assert.That(viewModel.CanStartOperation, Is.True);
             });
         }
@@ -601,15 +507,15 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task StartBackup_WithoutSelection_ReportsErrorBeforeStarting()
         {
-            var viewModel = await CreateBackupAsync("Skyrim");
+            var viewModel = await this.CreateBackupAsync("Skyrim");
 
             await viewModel.StartBackupCommand.ExecuteAsync(null);
 
             Assert.Multiple(() =>
             {
-                Assert.That(_runner.RunCount, Is.Zero);
-                Assert.That(_output.Entries.Select(entry => entry.Message), Has.None.Contains("started"));
-                Assert.That(_output.Entries.Single().Severity, Is.EqualTo(OutputSeverity.Error));
+                Assert.That(this.runner.RunCount, Is.Zero);
+                Assert.That(this.output.Entries.Select(entry => entry.Message), Has.None.Contains("started"));
+                Assert.That(this.output.Entries.Single().Severity, Is.EqualTo(OutputSeverity.Error));
             });
         }
 
@@ -617,10 +523,10 @@ namespace UniversalBackupTool.Tests
         public async Task Settings_VortexAppDataFolder_IsLoadedValidatedAndSaved()
         {
             var store = new JsonSettingsStore();
-            var settingsPath = _paths.GetPaths().SettingsFilePath;
-            await store.SaveAsync(settingsPath, AppSettings.Default(Path.Combine(_root, "Backups")) with { VortexAppDataPath = @"D:\Vortex" });
+            var settingsPath = this.paths.GetPaths().SettingsFilePath;
+            await store.SaveAsync(settingsPath, AppSettings.Default(Path.Combine(this.root, "Backups")) with { VortexAppDataPath = @"D:\Vortex" });
 
-            var viewModel = new SettingsViewModel(store, _paths, _dialogs, new FakeThemeService(), _coordinator, _output);
+            var viewModel = this.CreateSettingsViewModel(store, new FakeThemeService());
             await viewModel.LoadCommand.ExecuteAsync(null);
 
             Assert.That(viewModel.VortexAppDataPath, Is.EqualTo(@"D:\Vortex"));
@@ -632,7 +538,7 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(_output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("Vortex AppData folder cannot be empty")), Is.True);
+                Assert.That(this.output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("Vortex AppData folder cannot be empty")), Is.True);
                 Assert.That(afterInvalidSave.VortexAppDataPath, Is.EqualTo(@"D:\Vortex"));
             });
 
@@ -646,10 +552,10 @@ namespace UniversalBackupTool.Tests
         public async Task Settings_CompressionSpeedFields_AreLoadedValidatedAndSaved()
         {
             var store = new JsonSettingsStore();
-            var settingsPath = _paths.GetPaths().SettingsFilePath;
-            await store.SaveAsync(settingsPath, AppSettings.Default(Path.Combine(_root, "Backups")));
+            var settingsPath = this.paths.GetPaths().SettingsFilePath;
+            await store.SaveAsync(settingsPath, AppSettings.Default(Path.Combine(this.root, "Backups")));
 
-            var viewModel = new SettingsViewModel(store, _paths, _dialogs, new FakeThemeService(), _coordinator, _output);
+            var viewModel = this.CreateSettingsViewModel(store, new FakeThemeService());
             await viewModel.LoadCommand.ExecuteAsync(null);
 
             Assert.Multiple(() =>
@@ -662,7 +568,7 @@ namespace UniversalBackupTool.Tests
 
             viewModel.ParallelArchives = 0;
             await viewModel.SaveCommand.ExecuteAsync(null);
-            Assert.That(_output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("Archives written at the same time")), Is.True);
+            Assert.That(this.output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("Archives written at the same time")), Is.True);
 
             viewModel.ParallelArchives = 12;
             viewModel.StoreComponentsLargerThanGigabytes = 3;
@@ -674,54 +580,54 @@ namespace UniversalBackupTool.Tests
             {
                 Assert.That(saved.ParallelArchives, Is.EqualTo(12));
                 Assert.That(saved.StoreComponentsLargerThanBytes, Is.EqualTo(3L * 1024 * 1024 * 1024));
-                Assert.That(saved.NoCompressionExtensions, Is.EqualTo(new[] { ".ba2", ".pak", ".zip" }));
+                Assert.That(saved.NoCompressionExtensions, Is.EqualTo([".ba2", ".pak", ".zip"]));
             });
         }
 
         [Test]
         public async Task Backup_WithVortexAppData_AsksFirst_WhenVortexIsRunning()
         {
-            var viewModel = await CreateBackupAsync("Skyrim");
-            await new JsonSettingsStore().SaveAsync(_paths.GetPaths().SettingsFilePath, AppSettings.Default(Path.Combine(_root, "Backups")));
+            var viewModel = await this.CreateBackupAsync("Skyrim");
+            await new JsonSettingsStore().SaveAsync(this.paths.GetPaths().SettingsFilePath, AppSettings.Default(Path.Combine(this.root, "Backups")));
             await viewModel.LoadCommand.ExecuteAsync(null);
             viewModel.Targets.Single().IsSelected = true;
             viewModel.IncludeStaging = true;
             viewModel.IncludeVortexAppData = true;
-            _vortex.IsRunning = true;
-            _dialogs.ConfirmResult = false;
+            this.vortex.IsRunning = true;
+            this.dialogs.ConfirmResult = false;
 
             await viewModel.StartBackupCommand.ExecuteAsync(null);
-            Assert.That(_runner.RunCount, Is.Zero, "declined while Vortex runs");
+            Assert.That(this.runner.RunCount, Is.Zero, "declined while Vortex runs");
 
             viewModel.IncludeVortexAppData = false;
             await viewModel.StartBackupCommand.ExecuteAsync(null);
-            Assert.That(_runner.RunCount, Is.EqualTo(1), "staging alone does not need Vortex closed");
+            Assert.That(this.runner.RunCount, Is.EqualTo(1), "staging alone does not need Vortex closed");
         }
 
         [Test]
         public async Task FullGame_ExistingArchive_IsConfirmedOnceWithItsPathAndSize()
         {
-            var viewModel = await CreateFullGameBackupAsync("Skyrim");
+            var viewModel = await this.CreateFullGameBackupAsync("Skyrim");
             viewModel.VortexTargets.ToggleSelectAllCommand.Execute(null);
             viewModel.IncludeFullGame = true;
-            _runner.ExistingFullGameArchives = [new ExistingFullGameArchive("Skyrim", @"G:\Drive\Skyrim.zip", 3L * 1024 * 1024 * 1024)];
-            _dialogs.ConfirmResult = false;
+            this.runner.ExistingFullGameArchives = [new ExistingFullGameArchive("Skyrim", @"G:\Drive\Skyrim.zip", 3L * 1024 * 1024 * 1024)];
+            this.dialogs.ConfirmResult = false;
 
             await viewModel.StartBackupCommand.ExecuteAsync(null);
 
             Assert.Multiple(() =>
             {
-                Assert.That(_runner.RunCount, Is.Zero, "declined: nothing runs and nothing is deleted");
-                Assert.That(_dialogs.LastConfirmMessage, Does.Contain(@"G:\Drive\Skyrim.zip").And.Contain($"{3.0:0.0} GB"));
+                Assert.That(this.runner.RunCount, Is.Zero, "declined: nothing runs and nothing is deleted");
+                Assert.That(this.dialogs.LastConfirmMessage, Does.Contain(@"G:\Drive\Skyrim.zip").And.Contain($"{3.0:0.0} GB"));
             });
 
-            _dialogs.ConfirmResult = true;
+            this.dialogs.ConfirmResult = true;
             await viewModel.StartBackupCommand.ExecuteAsync(null);
 
             Assert.Multiple(() =>
             {
-                Assert.That(_runner.RunCount, Is.EqualTo(1));
-                Assert.That(_runner.LastOptions!.IncludeFullGame, Is.True);
+                Assert.That(this.runner.RunCount, Is.EqualTo(1));
+                Assert.That(this.runner.LastOptions!.IncludeFullGame, Is.True);
                 Assert.That(viewModel.IncludeFullGame, Is.True, "the toggle stays on after a backup");
             });
         }
@@ -729,7 +635,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task FullGame_WithoutExistingArchive_AsksNothing()
         {
-            var viewModel = await CreateFullGameBackupAsync("Skyrim");
+            var viewModel = await this.CreateFullGameBackupAsync("Skyrim");
             viewModel.VortexTargets.ToggleSelectAllCommand.Execute(null);
             viewModel.IncludeFullGame = true;
 
@@ -737,34 +643,34 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(_dialogs.LastConfirmMessage, Is.Null);
-                Assert.That(_runner.RunCount, Is.EqualTo(1));
+                Assert.That(this.dialogs.LastConfirmMessage, Is.Null);
+                Assert.That(this.runner.RunCount, Is.EqualTo(1));
             });
         }
 
         [Test]
         public async Task FullGame_DoesNotNeedTheBackupDestination_OtherComponentsDo()
         {
-            await new JsonSettingsStore().SaveAsync(_paths.GetPaths().SettingsFilePath, AppSettings.Default(string.Empty));
+            await new JsonSettingsStore().SaveAsync(this.paths.GetPaths().SettingsFilePath, AppSettings.Default(string.Empty));
 
-            var viewModel = await CreateFullGameBackupAsync("Skyrim");
+            var viewModel = await this.CreateFullGameBackupAsync("Skyrim");
             viewModel.VortexTargets.ToggleSelectAllCommand.Execute(null);
             viewModel.IncludeStaging = true;
 
             await viewModel.StartBackupCommand.ExecuteAsync(null);
-            Assert.That(_runner.RunCount, Is.Zero, "staging needs the destination");
+            Assert.That(this.runner.RunCount, Is.Zero, "staging needs the destination");
 
             viewModel.IncludeStaging = false;
             viewModel.IncludeFullGame = true;
 
             await viewModel.StartBackupCommand.ExecuteAsync(null);
-            Assert.That(_runner.RunCount, Is.EqualTo(1));
+            Assert.That(this.runner.RunCount, Is.EqualTo(1));
         }
 
         [Test]
         public async Task Dashboard_FullGameExportFolder_IsValidatedSavedAndKeptWhileOff()
         {
-            var viewModel = CreateDashboard();
+            var viewModel = this.CreateDashboard();
             await viewModel.LoadCommand.ExecuteAsync(null);
 
             viewModel.AddProfileCommand.Execute(null);
@@ -792,7 +698,7 @@ namespace UniversalBackupTool.Tests
             viewModel.EditUseFullGameExportPath = false;
             await viewModel.SaveProfileCommand.ExecuteAsync(null);
 
-            var profile = (await new JsonProfileStore().LoadAsync(_paths.GetPaths().ProfilesFilePath)).Single();
+            var profile = (await new JsonProfileStore().LoadAsync(this.paths.GetPaths().ProfilesFilePath)).Single();
 
             Assert.Multiple(() =>
             {
@@ -805,7 +711,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Dashboard_FullGameExportFolder_NeedsTheGameFolder()
         {
-            var viewModel = CreateDashboard();
+            var viewModel = this.CreateDashboard();
             await viewModel.LoadCommand.ExecuteAsync(null);
 
             viewModel.AddProfileCommand.Execute(null);
@@ -821,7 +727,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Dashboard_RejectsTheSharedVortexAppDataFolderNameAsGameName()
         {
-            var viewModel = CreateDashboard();
+            var viewModel = this.CreateDashboard();
             await viewModel.LoadCommand.ExecuteAsync(null);
 
             viewModel.AddProfileCommand.Execute(null);
@@ -832,7 +738,7 @@ namespace UniversalBackupTool.Tests
             Assert.Multiple(() =>
             {
                 Assert.That(viewModel.Profiles, Is.Empty);
-                Assert.That(_output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("is reserved")), Is.True);
+                Assert.That(this.output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("is reserved")), Is.True);
             });
         }
 
@@ -841,10 +747,10 @@ namespace UniversalBackupTool.Tests
         {
             var theme = new FakeThemeService();
             var store = new JsonSettingsStore();
-            var settingsPath = _paths.GetPaths().SettingsFilePath;
-            await store.SaveAsync(settingsPath, AppSettings.Default(Path.Combine(_root, "Backups")) with { Theme = AppTheme.Light });
+            var settingsPath = this.paths.GetPaths().SettingsFilePath;
+            await store.SaveAsync(settingsPath, AppSettings.Default(Path.Combine(this.root, "Backups")) with { Theme = AppTheme.Light });
 
-            var viewModel = new SettingsViewModel(store, _paths, _dialogs, theme, _coordinator, _output);
+            var viewModel = this.CreateSettingsViewModel(store, theme);
             await viewModel.LoadCommand.ExecuteAsync(null);
 
             Assert.Multiple(() =>
@@ -865,7 +771,7 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(theme.Applied, Is.EqualTo(new[] { AppTheme.Dark }));
+                Assert.That(theme.Applied, Is.EqualTo([AppTheme.Dark]));
                 Assert.That(saved, Is.EqualTo(AppTheme.Dark));
             });
         }
@@ -875,27 +781,27 @@ namespace UniversalBackupTool.Tests
             new JsonSettingsStore(),
             new PathDriveService(new FakeDrives()),
             new FakeDrives(),
-            _paths,
-            _dialogs,
-            _dialogs,
-            _coordinator,
-            _output);
+            this.paths,
+            this.dialogs,
+            this.dialogs,
+            this.coordinator,
+            this.output);
 
         [Test]
         public async Task Dashboard_CompactView_IsOffByDefault_AndIsRememberedWithTheOtherSettings()
         {
             var store = new JsonSettingsStore();
-            var settingsPath = _paths.GetPaths().SettingsFilePath;
-            await store.SaveAsync(settingsPath, AppSettings.Default(Path.Combine(_root, "Backups")) with { MaxPreservedBackupsPerGame = 7 });
+            var settingsPath = this.paths.GetPaths().SettingsFilePath;
+            await store.SaveAsync(settingsPath, AppSettings.Default(Path.Combine(this.root, "Backups")) with { MaxPreservedBackupsPerGame = 7 });
 
-            var viewModel = CreateDashboard();
+            var viewModel = this.CreateDashboard();
             await viewModel.LoadCommand.ExecuteAsync(null);
             Assert.That(viewModel.IsCompactView, Is.False);
 
             viewModel.IsCompactView = true;
             await viewModel.CompactViewSave;
 
-            var reloaded = CreateDashboard();
+            var reloaded = this.CreateDashboard();
             await reloaded.LoadCommand.ExecuteAsync(null);
             var saved = await store.LoadAsync(settingsPath);
 
@@ -909,31 +815,31 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Dashboard_CompactView_LastOfQuickClicksIsSaved()
         {
-            var viewModel = CreateDashboard();
+            var viewModel = this.CreateDashboard();
             await viewModel.LoadCommand.ExecuteAsync(null);
-            var entriesBefore = _output.Entries.Count;
+            var entriesBefore = this.output.Entries.Count;
 
             viewModel.IsCompactView = true;
             viewModel.IsCompactView = false;
             viewModel.IsCompactView = true;
             await viewModel.CompactViewSave;
 
-            var saved = await new JsonSettingsStore().LoadAsync(_paths.GetPaths().SettingsFilePath);
+            var saved = await new JsonSettingsStore().LoadAsync(this.paths.GetPaths().SettingsFilePath);
 
             Assert.Multiple(() =>
             {
                 Assert.That(saved.CompactProfilesView, Is.True);
-                Assert.That(_output.Entries, Has.Count.EqualTo(entriesBefore), "no save collides with another");
+                Assert.That(this.output.Entries, Has.Count.EqualTo(entriesBefore), "no save collides with another");
             });
         }
 
         [Test]
         public async Task Dashboard_CompactView_UnreadableSettingsStillLoadProfiles()
         {
-            await SaveProfilesAsync("Skyrim");
-            await File.WriteAllTextAsync(_paths.GetPaths().SettingsFilePath, "{ not json");
+            await this.SaveProfilesAsync("Skyrim");
+            await File.WriteAllTextAsync(this.paths.GetPaths().SettingsFilePath, "{ not json");
 
-            var viewModel = CreateDashboard();
+            var viewModel = this.CreateDashboard();
             await viewModel.LoadCommand.ExecuteAsync(null);
 
             Assert.Multiple(() =>
@@ -946,19 +852,19 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Dashboard_CustomPaths_AddRemoveAndSave()
         {
-            var folder = Directory.CreateDirectory(Path.Combine(_root, "AddOns")).FullName;
-            var file = Path.Combine(_root, "UserSettings.txt");
+            var folder = Directory.CreateDirectory(Path.Combine(this.root, "AddOns")).FullName;
+            var file = Path.Combine(this.root, "UserSettings.txt");
             File.WriteAllText(file, "x");
-            await new JsonProfileStore().SaveAsync(_paths.GetPaths().ProfilesFilePath,
+            await new JsonProfileStore().SaveAsync(this.paths.GetPaths().ProfilesFilePath,
                 [new BackupProfile { GameName = "ESO", CustomFolders = [folder] }]);
 
-            var viewModel = CreateDashboard();
+            var viewModel = this.CreateDashboard();
             await viewModel.LoadCommand.ExecuteAsync(null);
             viewModel.EditProfileCommand.Execute(viewModel.Profiles.Single());
 
             Assert.That(viewModel.EditCustomPaths.Single().IsFile, Is.False);
 
-            _dialogs.NextFiles.AddRange([file, file.ToUpperInvariant()]);
+            this.dialogs.NextFiles.AddRange([file, file.ToUpperInvariant()]);
             viewModel.AddCustomFilesCommand.Execute(null);
 
             Assert.Multiple(() =>
@@ -971,17 +877,17 @@ namespace UniversalBackupTool.Tests
             viewModel.RemoveCustomPathCommand.Execute(viewModel.EditCustomPaths[0]);
             await viewModel.SaveProfileCommand.ExecuteAsync(null);
 
-            var saved = await new JsonProfileStore().LoadAsync(_paths.GetPaths().ProfilesFilePath);
-            Assert.That(saved.Single().CustomFolders, Is.EqualTo(new[] { file }));
+            var saved = await new JsonProfileStore().LoadAsync(this.paths.GetPaths().ProfilesFilePath);
+            Assert.That(saved.Single().CustomFolders, Is.EqualTo([file]));
         }
 
         [Test]
         public async Task Dashboard_ProfileWithoutVortex_SavesNoVortexPaths_AndOldProfilesLoadAsVortex()
         {
-            var game = Directory.CreateDirectory(Path.Combine(_root, "Anno 1404")).FullName;
-            File.WriteAllText(_paths.GetPaths().ProfilesFilePath, """[ { "GameName": "Skyrim", "VortexStagingPath": "D:\\Staging" } ]""");
+            var game = Directory.CreateDirectory(Path.Combine(this.root, "Anno 1404")).FullName;
+            File.WriteAllText(this.paths.GetPaths().ProfilesFilePath, """[ { "GameName": "Skyrim", "VortexStagingPath": "D:\\Staging" } ]""");
 
-            var viewModel = CreateDashboard();
+            var viewModel = this.CreateDashboard();
             await viewModel.LoadCommand.ExecuteAsync(null);
 
             Assert.That(viewModel.Profiles.Single().UsesVortex, Is.True, "profiles saved before the setting are Vortex profiles");
@@ -993,7 +899,7 @@ namespace UniversalBackupTool.Tests
             viewModel.EditUsesVortex = false;
             await viewModel.SaveProfileCommand.ExecuteAsync(null);
 
-            var anno = (await new JsonProfileStore().LoadAsync(_paths.GetPaths().ProfilesFilePath)).Single(profile => profile.GameName == "Anno 1404");
+            var anno = (await new JsonProfileStore().LoadAsync(this.paths.GetPaths().ProfilesFilePath)).Single(profile => profile.GameName == "Anno 1404");
 
             Assert.Multiple(() =>
             {
@@ -1007,7 +913,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Dashboard_ProfileWithoutVortex_NeedsGameFolderOrCustomPath()
         {
-            var viewModel = CreateDashboard();
+            var viewModel = this.CreateDashboard();
             await viewModel.LoadCommand.ExecuteAsync(null);
 
             viewModel.AddProfileCommand.Execute(null);
@@ -1019,18 +925,18 @@ namespace UniversalBackupTool.Tests
             Assert.Multiple(() =>
             {
                 Assert.That(viewModel.Profiles, Is.Empty);
-                Assert.That(_output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("game folder or a custom path")), Is.True);
+                Assert.That(this.output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("game folder or a custom path")), Is.True);
             });
         }
 
         [Test]
         public async Task Backup_VortexComponents_HiddenAndNotUsed_WhenOnlyNonVortexGamesAreSelected()
         {
-            var viewModel = await CreateBackupAsync("Skyrim");
-            await new JsonProfileStore().SaveAsync(_paths.GetPaths().ProfilesFilePath,
+            var viewModel = await this.CreateBackupAsync("Skyrim");
+            await new JsonProfileStore().SaveAsync(this.paths.GetPaths().ProfilesFilePath,
             [
-                new BackupProfile { GameName = "Skyrim", VortexStagingPath = Path.Combine(_root, "Skyrim") },
-                new BackupProfile { GameName = "ESO", UsesVortex = false, CustomFolders = [Path.Combine(_root, "AddOns")] }
+                new BackupProfile { GameName = "Skyrim", VortexStagingPath = Path.Combine(this.root, "Skyrim") },
+                new BackupProfile { GameName = "ESO", UsesVortex = false, CustomFolders = [Path.Combine(this.root, "AddOns")] }
             ]);
             await viewModel.LoadCommand.ExecuteAsync(null);
             viewModel.IncludeStaging = true;
@@ -1043,7 +949,7 @@ namespace UniversalBackupTool.Tests
             Assert.That(viewModel.ShowVortexComponents, Is.False);
 
             await viewModel.StartBackupCommand.ExecuteAsync(null);
-            Assert.That(_runner.LastOptions, Is.EqualTo(new BackupOptions(false, false, false, true)));
+            Assert.That(this.runner.LastOptions, Is.EqualTo(new BackupOptions(false, false, false, true)));
 
             viewModel.Targets.Single(target => target.GameName == "Skyrim").IsSelected = true;
             Assert.That(viewModel.ShowVortexComponents, Is.True, "a Vortex game is selected");
@@ -1051,27 +957,28 @@ namespace UniversalBackupTool.Tests
 
         private async Task<BackupViewModel> CreateMixedBackupAsync()
         {
-            var viewModel = await CreateBackupAsync("Skyrim");
-            await new JsonProfileStore().SaveAsync(_paths.GetPaths().ProfilesFilePath,
+            var viewModel = await this.CreateBackupAsync("Skyrim");
+            await new JsonProfileStore().SaveAsync(this.paths.GetPaths().ProfilesFilePath,
             [
-                new BackupProfile { GameName = "Skyrim", VortexStagingPath = Path.Combine(_root, "Skyrim") },
-                new BackupProfile { GameName = "Fallout 4", VortexStagingPath = Path.Combine(_root, "Fallout 4") },
-                new BackupProfile { GameName = "ESO", UsesVortex = false, CustomFolders = [Path.Combine(_root, "AddOns")] },
-                new BackupProfile { GameName = "Anno 1404", UsesVortex = false, GameRootPath = Path.Combine(_root, "Anno") }
+                new BackupProfile { GameName = "Skyrim", VortexStagingPath = Path.Combine(this.root, "Skyrim") },
+                new BackupProfile { GameName = "Fallout 4", VortexStagingPath = Path.Combine(this.root, "Fallout 4") },
+                new BackupProfile { GameName = "ESO", UsesVortex = false, CustomFolders = [Path.Combine(this.root, "AddOns")] },
+                new BackupProfile { GameName = "Anno 1404", UsesVortex = false, GameRootPath = Path.Combine(this.root, "Anno") }
             ]);
             await viewModel.LoadCommand.ExecuteAsync(null);
+
             return viewModel;
         }
 
         [Test]
         public async Task Picker_SplitsVortexAndOtherGames_EachWithItsOwnSelectAll()
         {
-            var viewModel = await CreateMixedBackupAsync();
+            var viewModel = await this.CreateMixedBackupAsync();
 
             Assert.Multiple(() =>
             {
-                Assert.That(viewModel.VortexTargets.VisibleTargets.Select(target => target.GameName), Is.EqualTo(new[] { "Fallout 4", "Skyrim" }));
-                Assert.That(viewModel.OtherTargets.VisibleTargets.Select(target => target.GameName), Is.EqualTo(new[] { "Anno 1404", "ESO" }));
+                Assert.That(viewModel.VortexTargets.VisibleTargets.Select(target => target.GameName), Is.EqualTo(["Fallout 4", "Skyrim"]));
+                Assert.That(viewModel.OtherTargets.VisibleTargets.Select(target => target.GameName), Is.EqualTo(["Anno 1404", "ESO"]));
                 Assert.That(viewModel.VortexTargets.Summary, Is.EqualTo("0 of 2 selected"));
             });
 
@@ -1079,7 +986,7 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(viewModel.Targets.Where(target => target.IsSelected).Select(target => target.GameName), Is.EquivalentTo(new[] { "Skyrim", "Fallout 4" }));
+                Assert.That(viewModel.Targets.Where(target => target.IsSelected).Select(target => target.GameName), Is.EquivalentTo(["Skyrim", "Fallout 4"]));
                 Assert.That(viewModel.VortexTargets.SelectAllButtonText, Is.EqualTo("Deselect all"));
                 Assert.That(viewModel.OtherTargets.SelectAllButtonText, Is.EqualTo("Select all"));
                 Assert.That(viewModel.OtherTargets.IsLocked, Is.True, "other games are locked while Vortex games are selected");
@@ -1098,7 +1005,7 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(viewModel.Targets.Where(target => target.IsSelected).Select(target => target.GameName), Is.EquivalentTo(new[] { "ESO", "Anno 1404" }));
+                Assert.That(viewModel.Targets.Where(target => target.IsSelected).Select(target => target.GameName), Is.EquivalentTo(["ESO", "Anno 1404"]));
                 Assert.That(viewModel.VortexTargets.IsLocked, Is.True);
                 Assert.That(viewModel.VortexTargets.Targets.All(target => !target.IsSelectable), Is.True);
                 Assert.That(viewModel.ShowVortexComponents, Is.False);
@@ -1117,16 +1024,16 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Picker_SearchFiltersBothGroups_AndSelectAllOnlyTakesMatchingGamesOfItsGroup()
         {
-            var viewModel = await CreateMixedBackupAsync();
+            var viewModel = await this.CreateMixedBackupAsync();
 
             viewModel.TargetFilter = "o";
             viewModel.OtherTargets.ToggleSelectAllCommand.Execute(null);
 
             Assert.Multiple(() =>
             {
-                Assert.That(viewModel.VortexTargets.VisibleTargets.Select(target => target.GameName), Is.EqualTo(new[] { "Fallout 4" }));
-                Assert.That(viewModel.OtherTargets.VisibleTargets.Select(target => target.GameName), Is.EqualTo(new[] { "Anno 1404", "ESO" }));
-                Assert.That(viewModel.Targets.Where(target => target.IsSelected).Select(target => target.GameName), Is.EquivalentTo(new[] { "Anno 1404", "ESO" }));
+                Assert.That(viewModel.VortexTargets.VisibleTargets.Select(target => target.GameName), Is.EqualTo(["Fallout 4"]));
+                Assert.That(viewModel.OtherTargets.VisibleTargets.Select(target => target.GameName), Is.EqualTo(["Anno 1404", "ESO"]));
+                Assert.That(viewModel.Targets.Where(target => target.IsSelected).Select(target => target.GameName), Is.EquivalentTo(["Anno 1404", "ESO"]));
             });
 
             viewModel.TargetFilter = "eso";
@@ -1145,7 +1052,7 @@ namespace UniversalBackupTool.Tests
         [Test]
         public async Task Backup_RefusesAMixedSelection()
         {
-            var viewModel = await CreateMixedBackupAsync();
+            var viewModel = await this.CreateMixedBackupAsync();
             viewModel.IncludeGameConfigs = true;
 
             // The UI never allows this (the other group is locked), but a mixed selection must not reach the runner.
@@ -1156,8 +1063,8 @@ namespace UniversalBackupTool.Tests
 
             Assert.Multiple(() =>
             {
-                Assert.That(_runner.RunCount, Is.Zero);
-                Assert.That(_output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("separate runs")), Is.True);
+                Assert.That(this.runner.RunCount, Is.Zero);
+                Assert.That(this.output.Entries.Any(entry => entry.Severity == OutputSeverity.Error && entry.Message.Contains("separate runs")), Is.True);
             });
         }
 

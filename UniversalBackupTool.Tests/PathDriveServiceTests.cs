@@ -1,36 +1,19 @@
-using UniversalBackupTool.Interface.Interfaces.Paths;
 using UniversalBackupTool.Service.Services.Paths;
+using UniversalBackupTool.Tests.Commons;
 
 namespace UniversalBackupTool.Tests
 {
     [TestFixture]
     public class PathDriveServiceTests
     {
-        private sealed class FakeSystemPathsProvider : ISystemPathsProvider
-        {
-            public List<string> Drives { get; } = ["C:", "D:", "E:"];
-
-            public HashSet<string> ExistingPaths { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-            public int ExistsCallCount { get; private set; }
-
-            public IReadOnlyList<string> GetAvailableDrives() => Drives;
-
-            public bool PathExists(string path)
-            {
-                ExistsCallCount++;
-                return ExistingPaths.Contains(path);
-            }
-        }
-
-        private FakeSystemPathsProvider _system = null!;
-        private PathDriveService _service = null!;
+        private FakeSystemPathsProvider system = null!;
+        private PathDriveService service = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _system = new FakeSystemPathsProvider();
-            _service = new PathDriveService(_system);
+            this.system = new FakeSystemPathsProvider();
+            this.service = new PathDriveService(this.system);
         }
 
         [Test]
@@ -46,7 +29,7 @@ namespace UniversalBackupTool.Tests
         [TestCase("D:/Mods", "D:")]
         public void GetDrive_RootedPath_ReturnsUpperCaseDrive(string path, string expected)
         {
-            Assert.That(_service.GetDrive(path), Is.EqualTo(expected));
+            Assert.That(this.service.GetDrive(path), Is.EqualTo(expected));
         }
 
         [TestCase(null)]
@@ -59,7 +42,7 @@ namespace UniversalBackupTool.Tests
         [TestCase(@"1:\x")]
         public void GetDrive_NoDrive_ReturnsNull(string? path)
         {
-            Assert.That(_service.GetDrive(path), Is.Null);
+            Assert.That(this.service.GetDrive(path), Is.Null);
         }
 
         [TestCase("E")]
@@ -68,26 +51,26 @@ namespace UniversalBackupTool.Tests
         [TestCase(" E ")]
         public void ReplaceDrive_AcceptsDifferentDriveFormats(string newDrive)
         {
-            Assert.That(_service.ReplaceDrive(@"D:\Mods\skyrim", newDrive), Is.EqualTo(@"E:\Mods\skyrim"));
+            Assert.That(this.service.ReplaceDrive(@"D:\Mods\skyrim", newDrive), Is.EqualTo(@"E:\Mods\skyrim"));
         }
 
         [Test]
         public void ReplaceDrive_KeepsRestOfPathUntouched()
         {
-            Assert.That(_service.ReplaceDrive(@"d:\Some D:\Folder With Spaces\", "C"), Is.EqualTo(@"C:\Some D:\Folder With Spaces\"));
+            Assert.That(this.service.ReplaceDrive(@"d:\Some D:\Folder With Spaces\", "C"), Is.EqualTo(@"C:\Some D:\Folder With Spaces\"));
         }
 
         [Test]
         public void ReplaceDrive_DriveRootOnly_Works()
         {
-            Assert.That(_service.ReplaceDrive("D:", "E"), Is.EqualTo("E:"));
-            Assert.That(_service.ReplaceDrive(@"D:\", "E"), Is.EqualTo(@"E:\"));
+            Assert.That(this.service.ReplaceDrive("D:", "E"), Is.EqualTo("E:"));
+            Assert.That(this.service.ReplaceDrive(@"D:\", "E"), Is.EqualTo(@"E:\"));
         }
 
         [Test]
         public void ReplaceDrive_SameDrive_ReturnsEquivalentPath()
         {
-            Assert.That(_service.ReplaceDrive(@"D:\Mods", "D"), Is.EqualTo(@"D:\Mods"));
+            Assert.That(this.service.ReplaceDrive(@"D:\Mods", "D"), Is.EqualTo(@"D:\Mods"));
         }
 
         [TestCase(@"Documents\Mods")]
@@ -95,7 +78,7 @@ namespace UniversalBackupTool.Tests
         [TestCase("")]
         public void ReplaceDrive_PathWithoutDrive_Throws(string path)
         {
-            Assert.Throws<ArgumentException>(() => _service.ReplaceDrive(path, "E"));
+            Assert.Throws<ArgumentException>(() => this.service.ReplaceDrive(path, "E"));
         }
 
         [TestCase("")]
@@ -105,85 +88,85 @@ namespace UniversalBackupTool.Tests
         [TestCase(@"E:\Mods")]
         public void ReplaceDrive_InvalidNewDrive_Throws(string newDrive)
         {
-            Assert.Throws<ArgumentException>(() => _service.ReplaceDrive(@"D:\Mods", newDrive));
+            Assert.Throws<ArgumentException>(() => this.service.ReplaceDrive(@"D:\Mods", newDrive));
         }
 
         [Test]
         public void FindOnOtherDrives_ReturnsDrivesWhereThePathExists()
         {
-            _system.ExistingPaths.Add(@"E:\Vortex Mods\skyrimse");
+            this.system.ExistingPaths.Add(@"E:\Vortex Mods\skyrimse");
 
-            var found = _service.FindOnOtherDrives(@"D:\Vortex Mods\skyrimse");
+            var found = this.service.FindOnOtherDrives(@"D:\Vortex Mods\skyrimse");
 
-            Assert.That(found, Is.EqualTo(new[] { @"E:\Vortex Mods\skyrimse" }));
+            Assert.That(found, Is.EqualTo([@"E:\Vortex Mods\skyrimse"]));
         }
 
         [Test]
         public void FindOnOtherDrives_ReturnsAllMatches_InDriveOrder()
         {
-            _system.ExistingPaths.Add(@"C:\Mods");
-            _system.ExistingPaths.Add(@"E:\Mods");
+            this.system.ExistingPaths.Add(@"C:\Mods");
+            this.system.ExistingPaths.Add(@"E:\Mods");
 
-            var found = _service.FindOnOtherDrives(@"D:\Mods");
+            var found = this.service.FindOnOtherDrives(@"D:\Mods");
 
-            Assert.That(found, Is.EqualTo(new[] { @"C:\Mods", @"E:\Mods" }));
+            Assert.That(found, Is.EqualTo([@"C:\Mods", @"E:\Mods"]));
         }
 
         [Test]
         public void FindOnOtherDrives_NotFoundAnywhere_ReturnsEmpty()
         {
-            Assert.That(_service.FindOnOtherDrives(@"D:\Mods"), Is.Empty);
+            Assert.That(this.service.FindOnOtherDrives(@"D:\Mods"), Is.Empty);
         }
 
         [Test]
         public void FindOnOtherDrives_DoesNotCheckTheCurrentDrive()
         {
-            _system.ExistingPaths.Add(@"D:\Mods");
+            this.system.ExistingPaths.Add(@"D:\Mods");
 
-            var found = _service.FindOnOtherDrives(@"D:\Mods");
+            var found = this.service.FindOnOtherDrives(@"D:\Mods");
 
             Assert.That(found, Is.Empty);
-            Assert.That(_system.ExistsCallCount, Is.EqualTo(2));
+            Assert.That(this.system.ExistsCallCount, Is.EqualTo(2));
         }
 
         [Test]
         public void FindOnOtherDrives_PathWithoutDrive_ReturnsEmptyWithoutChecking()
         {
-            Assert.That(_service.FindOnOtherDrives(@"Documents\Mods"), Is.Empty);
-            Assert.That(_system.ExistsCallCount, Is.Zero);
+            Assert.That(this.service.FindOnOtherDrives(@"Documents\Mods"), Is.Empty);
+            Assert.That(this.system.ExistsCallCount, Is.Zero);
         }
 
         [Test]
         public void FindOnOtherDrives_IsCaseInsensitiveForCurrentDrive()
         {
-            _system.ExistingPaths.Add(@"E:\Mods");
+            this.system.ExistingPaths.Add(@"E:\Mods");
 
-            Assert.That(_service.FindOnOtherDrives(@"d:\Mods"), Is.EqualTo(new[] { @"E:\Mods" }));
+            Assert.That(this.service.FindOnOtherDrives(@"d:\Mods"), Is.EqualTo([@"E:\Mods"]));
         }
 
         [Test]
         public void FindOnOtherDrives_NoDrivesAvailable_ReturnsEmpty()
         {
-            _system.Drives.Clear();
+            this.system.Drives.Clear();
 
-            Assert.That(_service.FindOnOtherDrives(@"D:\Mods"), Is.Empty);
+            Assert.That(this.service.FindOnOtherDrives(@"D:\Mods"), Is.Empty);
         }
 
         [Test]
         public void FindOnOtherDrives_DuplicateDrivesInProvider_AreReportedOnce()
         {
-            _system.Drives.Add("e:");
-            _system.ExistingPaths.Add(@"E:\Mods");
+            this.system.Drives.Add("e:");
+            this.system.ExistingPaths.Add(@"E:\Mods");
 
-            Assert.That(_service.FindOnOtherDrives(@"D:\Mods"), Is.EqualTo(new[] { @"E:\Mods" }));
+            Assert.That(this.service.FindOnOtherDrives(@"D:\Mods"), Is.EqualTo([@"E:\Mods"]));
         }
 
         [Test]
         public void FindOnOtherDrives_DriveRoot_ChecksRootOfOtherDrives()
         {
-            _system.ExistingPaths.Add(@"E:\");
+            this.system.ExistingPaths.Add(@"E:\");
 
-            Assert.That(_service.FindOnOtherDrives("D:"), Is.EqualTo(new[] { @"E:\" }));
+            Assert.That(this.service.FindOnOtherDrives("D:"), Is.EqualTo([@"E:\"]));
         }
     }
 }

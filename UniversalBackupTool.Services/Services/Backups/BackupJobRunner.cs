@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,8 +5,8 @@ using System.Text.Json;
 using UniversalBackupTool.Interface.Interfaces.Backups;
 using UniversalBackupTool.Interface.Interfaces.FileSystem;
 using UniversalBackupTool.Interface.Interfaces.Jobs;
-using UniversalBackupTool.Interfaces.Snapshots;
-using UniversalBackupTool.Interfaces.Storage;
+using UniversalBackupTool.Interface.Interfaces.Snapshots;
+using UniversalBackupTool.Interface.Interfaces.Storage;
 using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.FileSystem;
 using UniversalBackupTool.Model.Models.Jobs;
@@ -17,7 +16,7 @@ using UniversalBackupTool.Model.Models.Snapshots;
 
 namespace UniversalBackupTool.Service.Services.Backups
 {
-    public sealed class BackupJobRunner : IBackupJobRunner
+    public class BackupJobRunner : IBackupJobRunner
     {
         private const string MonolithicArchiveName = "backup.zip";
         private const int MaxArchiveNamePrefixLength = 80;
@@ -25,13 +24,13 @@ namespace UniversalBackupTool.Service.Services.Backups
 
         private static readonly JsonSerializerOptions ManifestJsonOptions = BackupLocations.ManifestJsonOptions;
 
-        private readonly IArchiveService _archiveService;
-        private readonly IFileSystemProvider _fileSystemProvider;
-        private readonly ISnapshotService _snapshotService;
-        private readonly ISnapshotStore _snapshotStore;
-        private readonly IIgnorePatternMatcher _ignorePatternMatcher;
-        private readonly IBackupJobStateService _backupJobStateService;
-        private readonly IAppStoragePathsProvider _storagePathsProvider;
+        private readonly IArchiveService archiveService;
+        private readonly IFileSystemProvider fileSystemProvider;
+        private readonly ISnapshotService snapshotService;
+        private readonly ISnapshotStore snapshotStore;
+        private readonly IIgnorePatternMatcher ignorePatternMatcher;
+        private readonly IBackupJobStateService backupJobStateService;
+        private readonly IAppStoragePathsProvider storagePathsProvider;
 
         public BackupJobRunner(
             IArchiveService archiveService,
@@ -42,13 +41,13 @@ namespace UniversalBackupTool.Service.Services.Backups
             IBackupJobStateService backupJobStateService,
             IAppStoragePathsProvider storagePathsProvider)
         {
-            _archiveService = archiveService ?? throw new ArgumentNullException(nameof(archiveService));
-            _fileSystemProvider = fileSystemProvider ?? throw new ArgumentNullException(nameof(fileSystemProvider));
-            _snapshotService = snapshotService ?? throw new ArgumentNullException(nameof(snapshotService));
-            _snapshotStore = snapshotStore ?? throw new ArgumentNullException(nameof(snapshotStore));
-            _ignorePatternMatcher = ignorePatternMatcher ?? throw new ArgumentNullException(nameof(ignorePatternMatcher));
-            _backupJobStateService = backupJobStateService ?? throw new ArgumentNullException(nameof(backupJobStateService));
-            _storagePathsProvider = storagePathsProvider ?? throw new ArgumentNullException(nameof(storagePathsProvider));
+            this.archiveService = archiveService ?? throw new ArgumentNullException(nameof(archiveService));
+            this.fileSystemProvider = fileSystemProvider ?? throw new ArgumentNullException(nameof(fileSystemProvider));
+            this.snapshotService = snapshotService ?? throw new ArgumentNullException(nameof(snapshotService));
+            this.snapshotStore = snapshotStore ?? throw new ArgumentNullException(nameof(snapshotStore));
+            this.ignorePatternMatcher = ignorePatternMatcher ?? throw new ArgumentNullException(nameof(ignorePatternMatcher));
+            this.backupJobStateService = backupJobStateService ?? throw new ArgumentNullException(nameof(backupJobStateService));
+            this.storagePathsProvider = storagePathsProvider ?? throw new ArgumentNullException(nameof(storagePathsProvider));
         }
 
         public async Task<BackupBatchResult> RunBackupAsync(
@@ -71,9 +70,9 @@ namespace UniversalBackupTool.Service.Services.Backups
             if (options.UsesBackupDestination && string.IsNullOrWhiteSpace(settings.GoogleDriveBackupPath))
                 throw new InvalidOperationException("The backup destination folder is not configured. Set it on the Settings page.");
 
-            var results = new List<BackupResult>();
-            var failedFiles = new List<FailedBackupFile>();
-            var batchWarnings = new List<string>();
+            List<BackupResult> results = [];
+            List<FailedBackupFile> failedFiles = [];
+            List<string> batchWarnings = [];
             var resultProfiles = new Dictionary<BackupResult, BackupProfile>(ReferenceEqualityComparer.Instance);
 
             // The Vortex AppData folder is shared by all games: it is backed up once per run, into its own folder, when
@@ -85,9 +84,13 @@ namespace UniversalBackupTool.Service.Services.Backups
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var profile = profiles[index];
-                var profilePrefix = profiles.Count > 1 ? $"{profile.GameName} ({index + 1}/{profiles.Count})" : profile.GameName;
-                var profileResults = new List<BackupResult>();
-                var skippedComponentWarnings = new List<string>();
+                var profilePrefix = profile.GameName;
+
+                if (profiles.Count > 1)
+                    profilePrefix = $"{profile.GameName} ({index + 1}/{profiles.Count})";
+
+                List<BackupResult> profileResults = [];
+                List<string> skippedComponentWarnings = [];
                 var restriction = options.RestrictedGames?.GetValueOrDefault(profile.Id);
                 var componentList = ExpandPerComponentOptions(options, profile, restriction);
                 var unavailable = DescribeUnavailableComponents(options, profile, restriction);
@@ -120,7 +123,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
                     try
                     {
-                        var result = await BackupProfileAsync(profile, componentOptions, settings, prefix, progress, cancellationToken);
+                        var result = await this.BackupProfileAsync(profile, componentOptions, settings, prefix, progress, cancellationToken);
                         profileResults.Add(result);
                     }
                     catch (InvalidOperationException exception) when (exception.Message.StartsWith("Nothing to back up for ", StringComparison.Ordinal))
@@ -142,9 +145,10 @@ namespace UniversalBackupTool.Service.Services.Backups
 
                 if (profileResults.Count == 0)
                 {
-                    var message = skippedComponentWarnings.Count > 0
-                        ? string.Join(" ", skippedComponentWarnings)
-                        : $"Nothing to back up for \"{profile.GameName}\".";
+                    var message = $"Nothing to back up for \"{profile.GameName}\".";
+
+                    if (skippedComponentWarnings.Count > 0)
+                        message = string.Join(" ", skippedComponentWarnings);
 
                     // The shared Vortex AppData backup below still covers this Vortex game, as it did when AppData was
                     // part of each game's backup.
@@ -175,7 +179,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
                 try
                 {
-                    var result = await BackupProfileAsync(
+                    var result = await this.BackupProfileAsync(
                         sharedProfile,
                         new BackupOptions(false, false, true, false, options.Monolithic),
                         settings,
@@ -200,21 +204,20 @@ namespace UniversalBackupTool.Service.Services.Backups
             {
                 var firstFailed = results.First(result => result.FailedFiles.Count > 0);
                 var profile = resultProfiles[firstFailed];
-                var rootPath = VortexAppDataBackup.IsSharedBackup(profile.Id)
-                    ? settings.VortexAppDataPath
-                    : profile.GameRootPath ?? profile.VortexStagingPath ?? string.Empty;
+                var rootPath = profile.GameRootPath ?? profile.VortexStagingPath ?? string.Empty;
+
+                if (VortexAppDataBackup.IsSharedBackup(profile.Id))
+                    rootPath = settings.VortexAppDataPath;
 
                 var job = ActiveBackupJob.Create(profile.Id, firstFailed.BackupDirectory, rootPath) with
                 {
                     FailedFiles = failedFiles,
-                    FailedPaths = failedFiles.Select(file => file.SourcePath).ToList(),
-                    PendingManifestPaths = results.Where(result => result.FailedFiles.Count > 0 && result.ManifestPath is not null)
-                        .Select(result => result.ManifestPath!)
-                        .ToList(),
-                    PendingArchiveMoves = results.SelectMany(result => result.PendingArchiveMoves).ToList()
+                    FailedPaths = [.. failedFiles.Select(file => file.SourcePath)],
+                    PendingManifestPaths = [.. results.Where(result => result.FailedFiles.Count > 0 && result.ManifestPath is not null).Select(result => result.ManifestPath!)],
+                    PendingArchiveMoves = [.. results.SelectMany(result => result.PendingArchiveMoves)]
                 };
 
-                await _backupJobStateService.SaveAsync(job, cancellationToken);
+                await this.backupJobStateService.SaveAsync(job, cancellationToken);
             }
 
             return new BackupBatchResult(results, failedFiles, results.Sum(result => result.FilesArchived)) { Warnings = batchWarnings };
@@ -226,7 +229,7 @@ namespace UniversalBackupTool.Service.Services.Backups
         /// </summary>
         private static List<BackupOptions> ExpandPerComponentOptions(BackupOptions options, BackupProfile profile, GamePresence? restriction)
         {
-            var expanded = new List<BackupOptions>();
+            List<BackupOptions> expanded = [];
             var hasGameFolder = restriction is not { HasGameFolder: false };
 
             if (options.IncludeStaging && profile.UsesVortex && restriction is not { HasStaging: false })
@@ -255,7 +258,7 @@ namespace UniversalBackupTool.Service.Services.Backups
         /// </summary>
         private static List<string> DescribeUnavailableComponents(BackupOptions options, BackupProfile profile, GamePresence? restriction)
         {
-            var names = new List<string>();
+            List<string> names = [];
 
             if (restriction is null)
                 return names;
@@ -336,7 +339,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                         archivePath = publishedArchive;
                     }
 
-                    return new FailedArchiveGroup(archivePath, group.ToList());
+                    return new FailedArchiveGroup(archivePath, [.. group]);
                 })
                 .ToList();
 
@@ -344,7 +347,7 @@ namespace UniversalBackupTool.Service.Services.Backups
             var totalBytes = job.FailedFiles.Sum(file => GetLength(file.SourcePath));
             var tracker = new ProgressTracker("Retrying locked files", totalBytes, totalFiles, progress);
 
-            var remaining = new List<FailedBackupFile>();
+            List<FailedBackupFile> remaining = [];
             var completedHashes = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
             var archived = 0;
 
@@ -353,7 +356,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var items = group.Files.Select(file => new ArchiveFileItem(file.SourcePath, file.EntryName)).ToList();
-                var result = await _archiveService.AppendToArchiveAsync(group.ArchivePath, items, settings, tracker, cancellationToken);
+                var result = await this.archiveService.AppendToArchiveAsync(group.ArchivePath, items, settings, tracker, cancellationToken);
 
                 archived += result.FilesWritten;
                 remaining.AddRange(result.Failed.Select(item => new FailedBackupFile(group.ArchivePath, item.EntryName, item.SourcePath)));
@@ -373,7 +376,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             tracker.Finish();
 
-            var paths = _storagePathsProvider.GetPaths();
+            var paths = this.storagePathsProvider.GetPaths();
 
             if (remaining.Count == 0)
             {
@@ -401,13 +404,11 @@ namespace UniversalBackupTool.Service.Services.Backups
                     await MarkManifestCompleteAsync(manifestPath, job.PendingArchiveMoves, completedHashes, cancellationToken);
                 }
 
-                await _backupJobStateService.DeleteAsync(paths.ActiveBackupJobFilePath, cancellationToken);
+                await this.backupJobStateService.DeleteAsync(paths.ActiveBackupJobFilePath, cancellationToken);
             }
             else
             {
-                await _backupJobStateService.SaveAsync(
-                    job with { FailedFiles = remaining, FailedPaths = remaining.Select(file => file.SourcePath).ToList() },
-                    cancellationToken);
+                await this.backupJobStateService.SaveAsync(job with { FailedFiles = remaining, FailedPaths = [.. remaining.Select(file => file.SourcePath)] }, cancellationToken);
             }
 
             return new BackupBatchResult([], remaining, archived);
@@ -417,7 +418,7 @@ namespace UniversalBackupTool.Service.Services.Backups
         {
             ArgumentNullException.ThrowIfNull(profiles);
 
-            var archives = new List<ExistingFullGameArchive>();
+            List<ExistingFullGameArchive> archives = [];
 
             foreach (var profile in profiles)
             {
@@ -473,16 +474,13 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             progress?.Report(new BackupProgress($"{progressLabel}: scanning files", null, 0, 0, 0, 0));
 
-            var warnings = new List<string>();
-            var filter = new CountingIgnoreFilter(_ignorePatternMatcher.Create(profile.UseIgnoreList ? settings.GlobalIgnorePatterns : []));
-            var scan = await Task.Run(() => _fileSystemProvider.ScanFollowingLinks(rootPath, cancellationToken), cancellationToken);
+            List<string> warnings = [];
+            var filter = new CountingIgnoreFilter(this.CreateIgnoreFilter(profile, settings));
+            var scan = await Task.Run(() => this.fileSystemProvider.ScanFollowingLinks(rootPath, cancellationToken), cancellationToken);
 
             warnings.AddRange(scan.Warnings);
 
-            var realFiles = scan.Files
-                .Where(file => !filter.IsIgnored(file.RelativePath))
-                .Select(file => new ArchiveFileItem(file.FullPath, file.RelativePath))
-                .ToList();
+            var realFiles = scan.Files.Where(file => !filter.IsIgnored(file.RelativePath)).Select(file => new ArchiveFileItem(file.FullPath, file.RelativePath)).ToList();
 
             if (realFiles.Count == 0)
                 throw new FullGameBackupStoppedException($"\"{profile.GameName}\": no full game backup, there are no files to archive in the game folder: {rootPath}");
@@ -514,9 +512,9 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             try
             {
-                var written = await _archiveService.CreateArchiveAsync(temporaryPath, items, archiveSettings, tracker, cancellationToken);
+                var written = await this.archiveService.CreateArchiveAsync(temporaryPath, items, archiveSettings, tracker, cancellationToken);
                 var failedFiles = written.Failed.Select(item => new FailedBackupFile(temporaryPath, item.EntryName, item.SourcePath)).ToList();
-                var pendingMoves = new List<PendingArchiveMove>();
+                List<PendingArchiveMove> pendingMoves = [];
 
                 tracker.Finish();
 
@@ -531,7 +529,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                     FullGameArchivePath = archivePath,
                     PendingArchiveMoves = pendingMoves,
                     IgnoredFiles = filter.IgnoredCount,
-                    IgnoredExamples = filter.Examples.ToList()
+                    IgnoredExamples = [.. filter.Examples]
                 };
             }
             catch (Exception exception)
@@ -549,13 +547,9 @@ namespace UniversalBackupTool.Service.Services.Backups
         /// <summary>
         /// Files that cannot be opened the way archiving opens them. Opening does not read any data.
         /// </summary>
-        private static List<string> FindLockedFiles(
-            IReadOnlyList<ArchiveFileItem> files,
-            string phase,
-            IProgress<BackupProgress>? progress,
-            CancellationToken cancellationToken)
+        private static List<string> FindLockedFiles(IReadOnlyList<ArchiveFileItem> files, string phase, IProgress<BackupProgress>? progress, CancellationToken cancellationToken)
         {
-            var locked = new List<string>();
+            List<string> locked = [];
 
             for (var index = 0; index < files.Count; index++)
             {
@@ -628,11 +622,33 @@ namespace UniversalBackupTool.Service.Services.Backups
             CancellationToken cancellationToken)
         {
             if (options.IncludeFullGame)
-                return BackupFullGameAsync(profile, settings, progressLabel, progress, cancellationToken);
+                return this.BackupFullGameAsync(profile, settings, progressLabel, progress, cancellationToken);
 
-            return options.Monolithic
-                ? BackupLegacyProfileAsync(profile, options, settings, progressLabel, progress, cancellationToken)
-                : BackupIncrementalProfileAsync(profile, options, settings, progressLabel, progress, cancellationToken);
+            if (options.Monolithic)
+                return this.BackupLegacyProfileAsync(profile, options, settings, progressLabel, progress, cancellationToken);
+
+            return this.BackupIncrementalProfileAsync(profile, options, settings, progressLabel, progress, cancellationToken);
+        }
+
+        /// <summary>
+        /// The global ignore list, or none for a profile that does not use it.
+        /// </summary>
+        private IIgnoreFilter CreateIgnoreFilter(BackupProfile profile, AppSettings settings)
+        {
+            if (profile.UseIgnoreList)
+                return this.ignorePatternMatcher.Create(settings.GlobalIgnorePatterns);
+
+            return this.ignorePatternMatcher.Create([]);
+        }
+
+        private static InvalidOperationException NothingToBackUp(BackupProfile profile, List<string> warnings)
+        {
+            var message = $"Nothing to back up for \"{profile.GameName}\".";
+
+            if (warnings.Count > 0)
+                message += " " + string.Join(" ", warnings);
+
+            return new InvalidOperationException(message);
         }
 
         private async Task<BackupResult> BackupIncrementalProfileAsync(
@@ -643,32 +659,28 @@ namespace UniversalBackupTool.Service.Services.Backups
             IProgress<BackupProgress>? progress,
             CancellationToken cancellationToken)
         {
-            var warnings = new List<string>();
-            var filter = new CountingIgnoreFilter(_ignorePatternMatcher.Create(profile.UseIgnoreList ? settings.GlobalIgnorePatterns : []));
+            List<string> warnings = [];
+            var filter = new CountingIgnoreFilter(this.CreateIgnoreFilter(profile, settings));
 
             progress?.Report(new BackupProgress($"{progressLabel}: scanning files", null, 0, 0, 0, 0));
-            var units = await CollectUnitsAsync(profile, options, settings, filter, warnings, PrefixedProgress.Wrap(progressLabel, progress), cancellationToken);
+            var units = await this.CollectUnitsAsync(profile, options, settings, filter, warnings, PrefixedProgress.Wrap(progressLabel, progress), cancellationToken);
 
             if (units.Count == 0)
-            {
-                var reason = warnings.Count > 0 ? " " + string.Join(" ", warnings) : string.Empty;
-                throw new InvalidOperationException($"Nothing to back up for \"{profile.GameName}\".{reason}");
-            }
+                throw NothingToBackUp(profile, warnings);
 
             var component = units[0].Manifest.Component;
             var componentRootDirectory = GetComponentRootDirectory(settings.GoogleDriveBackupPath, profile, component);
             var previousManifest = await LoadLatestCompleteManifestAsync(componentRootDirectory, profile, cancellationToken);
             var previousUnits = previousManifest?.Manifest.Units ?? [];
             var archiveRoot = Path.Combine(componentRootDirectory, "_archives");
-            var plans = new List<ArchivePlan>();
+            List<ArchivePlan> plans = [];
 
             foreach (var unit in units)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var files = CollectFileMetadata(unit.Files);
                 var directories = CollectDirectoryMetadata(unit.Manifest);
-                var prior = previousUnits.FirstOrDefault(candidate =>
-                    string.Equals(GetUnitKey(candidate), GetUnitKey(unit.Manifest), StringComparison.OrdinalIgnoreCase));
+                var prior = previousUnits.FirstOrDefault(candidate => string.Equals(GetUnitKey(candidate), GetUnitKey(unit.Manifest), StringComparison.OrdinalIgnoreCase));
 
                 if (prior is not null && FileMetadataMatches(prior.FileFingerprints, files) && DirectoryMetadataMatches(prior.DirectoryFingerprints, directories))
                 {
@@ -689,10 +701,10 @@ namespace UniversalBackupTool.Service.Services.Backups
                 plans.Add(new ArchivePlan(unit, files, directories, prior, archiveRelativePath, finalArchivePath, "..", false));
             }
 
-            var failedFiles = new List<FailedBackupFile>();
-            var pendingMoves = new List<PendingArchiveMove>();
-            var temporaryArchives = new List<string>();
-            var manifestUnits = new List<BackupManifestUnit>();
+            List<FailedBackupFile> failedFiles = [];
+            List<PendingArchiveMove> pendingMoves = [];
+            List<string> temporaryArchives = [];
+            List<BackupManifestUnit> manifestUnits = [];
             var filesToArchive = 0;
             var writePlans = plans.Where(plan => !plan.IsPreviousReuse).ToList();
             var totalBytes = writePlans.Sum(plan => plan.Unit.Files.Sum(file => GetLength(file.SourcePath)));
@@ -734,7 +746,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
                 await Parallel.ForEachAsync(writeOrder, parallelOptions, async (index, token) =>
                 {
-                    archiveResults[index] = await _archiveService.CreateArchiveAsync(temporaryPaths[index]!, plans[index].Unit.Files, archiveSettings, tracker, token);
+                    archiveResults[index] = await this.archiveService.CreateArchiveAsync(temporaryPaths[index]!, plans[index].Unit.Files, archiveSettings, tracker, token);
                 });
 
                 for (var index = 0; index < plans.Count; index++)
@@ -776,8 +788,10 @@ namespace UniversalBackupTool.Service.Services.Backups
                     {
                         TryDeleteFile(temporaryPath);
                         temporaryArchives.Remove(temporaryPath);
+
                         if (unit.Manifest.Component == BackupComponent.StagingFolders)
                             modsReused++;
+
                         manifestUnits.Add(unit.Manifest with
                         {
                             ArchiveFile = plan.PreviousUnit.ArchiveFile,
@@ -825,7 +839,10 @@ namespace UniversalBackupTool.Service.Services.Backups
                     .Where(unit => unit.Component == BackupComponent.StagingFolders)
                     .Select(unit => unit.RelativeDestination)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var removedMods = options.IncludeStaging ? previousModNames.Except(currentModNames, StringComparer.OrdinalIgnoreCase).Count() : 0;
+                var removedMods = 0;
+
+                if (options.IncludeStaging)
+                    removedMods = previousModNames.Except(currentModNames, StringComparer.OrdinalIgnoreCase).Count();
 
                 var manifest = new BackupManifest
                 {
@@ -841,7 +858,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                 await WriteManifestAsync(backupDirectory, manifest, cancellationToken);
 
                 if (failedFiles.Count == 0)
-                    await CleanupRetainedBackupsAsync(backupDirectory, settings.MaxPreservedBackupsPerGame, warnings, cancellationToken);
+                    await this.CleanupRetainedBackupsAsync(backupDirectory, settings.MaxPreservedBackupsPerGame, warnings, cancellationToken);
 
                 return new BackupResult(profile.GameName, backupDirectory, filesToArchive, warnings, failedFiles)
                 {
@@ -851,7 +868,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                     ModsRemoved = removedMods,
                     PendingArchiveMoves = pendingMoves,
                     IgnoredFiles = filter.IgnoredCount,
-                    IgnoredExamples = filter.Examples.ToList()
+                    IgnoredExamples = [.. filter.Examples]
                 };
             }
             catch
@@ -872,18 +889,15 @@ namespace UniversalBackupTool.Service.Services.Backups
             IProgress<BackupProgress>? progress,
             CancellationToken cancellationToken)
         {
-            var warnings = new List<string>();
-            var filter = _ignorePatternMatcher.Create(profile.UseIgnoreList ? settings.GlobalIgnorePatterns : []);
+            List<string> warnings = [];
+            var filter = this.CreateIgnoreFilter(profile, settings);
 
             progress?.Report(new BackupProgress($"{progressLabel}: scanning files", null, 0, 0, 0, 0));
 
-            var units = await CollectUnitsAsync(profile, options, settings, filter, warnings, PrefixedProgress.Wrap(progressLabel, progress), cancellationToken);
+            var units = await this.CollectUnitsAsync(profile, options, settings, filter, warnings, PrefixedProgress.Wrap(progressLabel, progress), cancellationToken);
 
             if (units.Count == 0)
-            {
-                var reason = warnings.Count > 0 ? " " + string.Join(" ", warnings) : string.Empty;
-                throw new InvalidOperationException($"Nothing to back up for \"{profile.GameName}\".{reason}");
-            }
+                throw NothingToBackUp(profile, warnings);
 
             var component = units[0].Manifest.Component;
             var componentRootDirectory = GetComponentRootDirectory(settings.GoogleDriveBackupPath, profile, component);
@@ -892,7 +906,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             try
             {
-                var failedFiles = new List<FailedBackupFile>();
+                List<FailedBackupFile> failedFiles = [];
                 var totalFiles = units.Sum(unit => unit.Files.Count);
                 var totalBytes = units.Sum(unit => unit.Files.Sum(file => GetLength(file.SourcePath)));
                 var tracker = new ProgressTracker($"{progressLabel}: archiving", totalBytes, totalFiles, progress);
@@ -904,7 +918,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
                     var archivePath = Path.Combine(backupDirectory, archiveGroup.Key.Replace('/', Path.DirectorySeparatorChar));
                     var items = archiveGroup.SelectMany(unit => unit.Files).ToList();
-                    var result = await _archiveService.CreateArchiveAsync(archivePath, items, archiveSettings, tracker, cancellationToken);
+                    var result = await this.archiveService.CreateArchiveAsync(archivePath, items, archiveSettings, tracker, cancellationToken);
 
                     archived += result.FilesWritten;
                     failedFiles.AddRange(result.Failed.Select(item => new FailedBackupFile(archivePath, item.EntryName, item.SourcePath)));
@@ -919,13 +933,13 @@ namespace UniversalBackupTool.Service.Services.Backups
                     CreatedAt = DateTimeOffset.Now,
                     IsMonolithic = options.Monolithic,
                     IsComplete = failedFiles.Count == 0,
-                    Units = units.Select(unit => unit.Manifest).ToList()
+                    Units = [.. units.Select(unit => unit.Manifest)]
                 };
 
                 await WriteManifestAsync(backupDirectory, manifest, cancellationToken);
 
                 if (failedFiles.Count == 0)
-                    await CleanupRetainedBackupsAsync(backupDirectory, settings.MaxPreservedBackupsPerGame, warnings, cancellationToken);
+                    await this.CleanupRetainedBackupsAsync(backupDirectory, settings.MaxPreservedBackupsPerGame, warnings, cancellationToken);
 
                 return new BackupResult(profile.GameName, backupDirectory, archived, warnings, failedFiles)
                 {
@@ -953,11 +967,11 @@ namespace UniversalBackupTool.Service.Services.Backups
             IProgress<BackupProgress>? progress,
             CancellationToken cancellationToken)
         {
-            var units = new List<UnitPlan>();
+            List<UnitPlan> units = [];
 
             if (options.IncludeStaging)
             {
-                var staging = await CollectFolderAsync(profile.VortexStagingPath, "Vortex staging folder", warnings, cancellationToken);
+                var staging = await this.CollectFolderAsync(profile.VortexStagingPath, "Vortex staging folder", warnings, cancellationToken);
 
                 if (staging is not null && staging.Count > 0)
                 {
@@ -970,7 +984,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             if (options.IncludeGameConfigs)
             {
-                var configs = await CollectGameFolderChangesAsync(profile, GameFolderScope.Configs, "Game configs", configFilter, warnings, progress, cancellationToken);
+                var configs = await this.CollectGameFolderChangesAsync(profile, GameFolderScope.Configs, "Game configs", configFilter, warnings, progress, cancellationToken);
 
                 if (configs is not null && configs.Count > 0)
                     units.Add(CreateSingleUnit(options, BackupComponent.GameConfigs, "configs", "configs.zip", profile.GameRootPath!, configs));
@@ -978,7 +992,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             if (options.IncludeGameAdditions)
             {
-                var additions = await CollectGameFolderChangesAsync(profile, GameFolderScope.Additions, "New game files", configFilter, warnings, progress, cancellationToken);
+                var additions = await this.CollectGameFolderChangesAsync(profile, GameFolderScope.Additions, "New game files", configFilter, warnings, progress, cancellationToken);
 
                 if (additions is not null && additions.Count > 0)
                     units.Add(CreateSingleUnit(options, BackupComponent.GameAdditions, "additions", "game_additions.zip", profile.GameRootPath!, additions));
@@ -986,7 +1000,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             if (options.IncludeGameChanges)
             {
-                var changed = await CollectGameFolderChangesAsync(profile, GameFolderScope.Changes, "Changed game files", configFilter, warnings, progress, cancellationToken);
+                var changed = await this.CollectGameFolderChangesAsync(profile, GameFolderScope.Changes, "Changed game files", configFilter, warnings, progress, cancellationToken);
 
                 if (changed is not null && changed.Count > 0)
                     units.Add(CreateSingleUnit(options, BackupComponent.GameChanges, "changes", "game_changes.zip", profile.GameRootPath!, changed));
@@ -1000,7 +1014,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                 if (string.IsNullOrWhiteSpace(appDataPath))
                     warnings.Add("The Vortex AppData folder is not set. Set it on the Settings page.");
 
-                var appData = await CollectFolderAsync(appDataPath, "Vortex AppData folder", warnings, cancellationToken);
+                var appData = await this.CollectFolderAsync(appDataPath, "Vortex AppData folder", warnings, cancellationToken);
 
                 if (appData is not null && appData.Count > 0)
                     units.Add(CreateSingleUnit(options, BackupComponent.VortexAppData, "appdata", "vortex_appdata.zip", appDataPath, appData));
@@ -1029,7 +1043,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                     else if (Directory.Exists(customPath))
                     {
                         rootPath = customPath;
-                        files = await CollectFolderAsync(customPath, "Custom folder", warnings, cancellationToken);
+                        files = await this.CollectFolderAsync(customPath, "Custom folder", warnings, cancellationToken);
                     }
                     else
                     {
@@ -1055,11 +1069,7 @@ namespace UniversalBackupTool.Service.Services.Backups
         /// <summary>
         /// Every file of the folder; the ignore list does not apply here (see <see cref="CollectUnitsAsync"/>).
         /// </summary>
-        private async Task<List<SourceFile>?> CollectFolderAsync(
-            string? rootPath,
-            string label,
-            List<string> warnings,
-            CancellationToken cancellationToken)
+        private async Task<List<SourceFile>?> CollectFolderAsync(string? rootPath, string label, List<string> warnings, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(rootPath))
                 return null;
@@ -1071,36 +1081,10 @@ namespace UniversalBackupTool.Service.Services.Backups
             }
 
             // Backups follow links so the real contents are archived (a restore on another PC gets real files).
-            var scan = await Task.Run(() => _fileSystemProvider.ScanFollowingLinks(rootPath, cancellationToken), cancellationToken);
+            var scan = await Task.Run(() => this.fileSystemProvider.ScanFollowingLinks(rootPath, cancellationToken), cancellationToken);
             warnings.AddRange(scan.Warnings);
 
-            return scan.Files
-                .Select(file => new SourceFile(file.FullPath, file.RelativePath))
-                .ToList();
-        }
-
-        /// <summary>
-        /// Which differences from the vanilla snapshot a game folder component takes.
-        /// </summary>
-        private enum GameFolderScope
-        {
-            /// <summary>
-            /// Real files the snapshot does not list (the purge preview's list). Links are left out.
-            /// </summary>
-            Configs,
-
-            /// <summary>
-            /// Configs plus every linked entry (Vortex deployments, also links placed over vanilla files), archived with
-            /// their real content. Judged by metadata only: no file is read, so a reinstall that gives every vanilla file
-            /// a new timestamp costs nothing.
-            /// </summary>
-            Additions,
-
-            /// <summary>
-            /// Additions plus vanilla files whose content differs from the snapshot. Vanilla files with a new timestamp but
-            /// the same size are hashed once; identical ones get their new timestamp recorded in the snapshot.
-            /// </summary>
-            Changes
+            return [.. scan.Files.Select(file => new SourceFile(file.FullPath, file.RelativePath))];
         }
 
         /// <summary>
@@ -1128,7 +1112,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                 return null;
             }
 
-            var baseline = await _snapshotStore.LoadAsync(_storagePathsProvider.GetPaths().SnapshotsDirectory, profile.Id, cancellationToken);
+            var baseline = await this.snapshotStore.LoadAsync(this.storagePathsProvider.GetPaths().SnapshotsDirectory, profile.Id, cancellationToken);
 
             if (baseline is null)
             {
@@ -1138,23 +1122,16 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             var includeModified = scope == GameFolderScope.Changes;
             var includeLinks = scope != GameFolderScope.Configs;
-            var comparison = includeModified
-                ? await CompareWithContentCheckAsync(profile, rootPath, baseline.Data, label, warnings, progress, cancellationToken)
-                : await Task.Run(() => _snapshotService.CompareAsync(rootPath, baseline.Data, verifyContent: false, cancellationToken), cancellationToken);
+            SnapshotComparison comparison;
 
-            var changes = comparison.Changes
-                .Where(change => scope switch
-                {
-                    GameFolderScope.Changes => true,
-                    // New paths, plus links placed over vanilla files (a mod replacing a game file). Vanilla files that
-                    // are still real files are never taken, whatever their timestamp or size.
-                    GameFolderScope.Additions => !baseline.Data.Files.ContainsKey(change.Key) || change.Value.IsLink,
-                    _ => !baseline.Data.Files.ContainsKey(change.Key)
-                })
-                .Select(change => change.Value)
-                .ToList();
+            if (includeModified)
+                comparison = await this.CompareWithContentCheckAsync(profile, rootPath, baseline.Data, label, warnings, progress, cancellationToken);
+            else
+                comparison = await Task.Run(() => this.snapshotService.CompareAsync(rootPath, baseline.Data, verifyContent: false, cancellationToken), cancellationToken);
 
-            var files = new List<SourceFile>();
+            var changes = comparison.Changes.Where(change => IsInScope(scope, baseline.Data, change.Key, change.Value)).Select(change => change.Value).ToList();
+
+            List<SourceFile> files = [];
 
             foreach (var change in changes)
             {
@@ -1171,7 +1148,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                     if (!includeLinks || !Directory.Exists(fullPath))
                         continue;
 
-                    var scan = await Task.Run(() => _fileSystemProvider.ScanFollowingLinks(fullPath, cancellationToken), cancellationToken);
+                    var scan = await Task.Run(() => this.fileSystemProvider.ScanFollowingLinks(fullPath, cancellationToken), cancellationToken);
                     warnings.AddRange(scan.Warnings.Select(warning => $"{label}: {warning}"));
                     files.AddRange(scan.Files.Select(file => new SourceFile(file.FullPath, relative + "/" + file.RelativePath)));
                     continue;
@@ -1193,10 +1170,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                     warnings.Add($"{label}: {linkedChanges:N0} linked entr(ies) in the game folder (Vortex deployments) were left out of the configs; their data is part of the staging backup. New game files and Changed game files include them.");
             }
 
-            return files
-                .Where(file => !filter.IsIgnored(file.RelativePath))
-                .OrderBy(file => file.RelativePath, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            return [.. files.Where(file => !filter.IsIgnored(file.RelativePath)).OrderBy(file => file.RelativePath, StringComparer.OrdinalIgnoreCase)];
         }
 
         /// <summary>
@@ -1213,14 +1187,14 @@ namespace UniversalBackupTool.Service.Services.Backups
             IProgress<BackupProgress>? progress,
             CancellationToken cancellationToken)
         {
-            var snapshotsDirectory = _storagePathsProvider.GetPaths().SnapshotsDirectory;
-            var reanchored = new List<FileMetadata>();
+            var snapshotsDirectory = this.storagePathsProvider.GetPaths().SnapshotsDirectory;
+            List<FileMetadata> reanchored = [];
             var saved = false;
 
             try
             {
                 var comparison = await Task.Run(
-                    () => _snapshotService.CompareAsync(rootPath, baseline, verifyContent: true, cancellationToken, progress, file =>
+                    () => this.snapshotService.CompareAsync(rootPath, baseline, verifyContent: true, cancellationToken, progress, file =>
                     {
                         lock (reanchored)
                             reanchored.Add(file);
@@ -1229,7 +1203,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
                 if (comparison.Reanchored.Count > 0)
                 {
-                    await _snapshotStore.UpdateEntriesAsync(snapshotsDirectory, profile.Id, comparison.Reanchored, cancellationToken);
+                    await this.snapshotStore.UpdateEntriesAsync(snapshotsDirectory, profile.Id, comparison.Reanchored, cancellationToken);
                     saved = true;
                     warnings.Add($"{label}: {comparison.Reanchored.Count:N0} vanilla file(s) had new timestamps but the same content as in the snapshot; they were not backed up and the snapshot now has their new timestamps.");
                 }
@@ -1246,7 +1220,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                 if (comparison.Relocated.Count > 0)
                 {
                     warnings.Add($"{label}: {comparison.Relocated.Count:N0} file(s) at new paths have the content of a vanilla file (moved or copied). They are backed up, because a mod can rely on the new path:");
-                    warnings.AddRange(comparison.Relocated.Take(10).Select(file => $"    {file.RelativePath} = {file.OriginalPath}{(file.OriginalMissing ? " (moved)" : " (copy)")}"));
+                    warnings.AddRange(comparison.Relocated.Take(10).Select(file => $"    {file.RelativePath} = {file.OriginalPath} ({DescribeRelocation(file)})"));
                 }
 
                 return comparison;
@@ -1255,15 +1229,20 @@ namespace UniversalBackupTool.Service.Services.Backups
             {
                 List<FileMetadata> pending;
 
-                lock (reanchored)
-                    pending = saved ? [] : [.. reanchored];
+                pending = [];
+
+                if (!saved)
+                {
+                    lock (reanchored)
+                        pending = [.. reanchored];
+                }
 
                 if (pending.Count > 0)
                 {
                     try
                     {
                         // Cancelled or failed while hashing: keep what was already verified.
-                        await _snapshotStore.UpdateEntriesAsync(snapshotsDirectory, profile.Id, pending, CancellationToken.None);
+                        await this.snapshotStore.UpdateEntriesAsync(snapshotsDirectory, profile.Id, pending, CancellationToken.None);
                     }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                     {
@@ -1278,17 +1257,14 @@ namespace UniversalBackupTool.Service.Services.Backups
             foreach (var group in files.GroupBy(file => GetTopLevelFolder(file.RelativePath), StringComparer.OrdinalIgnoreCase))
             {
                 var modName = group.Key;
-                var archiveFile = modName.Length == 0
-                    ? $"staging/{RootFilesArchiveName}.zip"
-                    : $"staging/{SanitizeFileName(modName)}.zip";
+                var archiveFile = $"staging/{RootFilesArchiveName}.zip";
 
-                var entries = group
-                    .Select(file => new ArchiveFileItem(file.FullPath, modName.Length == 0 ? file.RelativePath : file.RelativePath[(modName.Length + 1)..]))
-                    .ToList();
+                if (modName.Length > 0)
+                    archiveFile = $"staging/{SanitizeFileName(modName)}.zip";
 
-                yield return new UnitPlan(
-                    new BackupManifestUnit(BackupComponent.StagingFolders, archiveFile, string.Empty, stagingRoot, modName),
-                    entries);
+                var entries = group.Select(file => new ArchiveFileItem(file.FullPath, GetPathInsideMod(file.RelativePath, modName))).ToList();
+
+                yield return new UnitPlan(new BackupManifestUnit(BackupComponent.StagingFolders, archiveFile, string.Empty, stagingRoot, modName), entries);
             }
         }
 
@@ -1300,40 +1276,84 @@ namespace UniversalBackupTool.Service.Services.Backups
             string rootPath,
             List<SourceFile> files)
         {
-            return options.Monolithic
-                ? CreateMonolithicUnit(component, monolithicKey + "/", rootPath, string.Empty, files)
-                : new UnitPlan(
-                    new BackupManifestUnit(component, archiveFile, string.Empty, rootPath, string.Empty),
-                    files.Select(file => new ArchiveFileItem(file.FullPath, file.RelativePath)).ToList());
+            if (options.Monolithic)
+                return CreateMonolithicUnit(component, monolithicKey + "/", rootPath, string.Empty, files);
+
+            return new UnitPlan(new BackupManifestUnit(component, archiveFile, string.Empty, rootPath, string.Empty), [.. files.Select(file => new ArchiveFileItem(file.FullPath, file.RelativePath))]);
         }
 
-        private static UnitPlan CreateMonolithicUnit(
-            BackupComponent component,
-            string entryPrefix,
-            string rootPath,
-            string relativeDestination,
-            List<SourceFile> files)
+        /// <summary>
+        /// A staging file's path inside its mod folder; files at the staging root (no mod folder) keep their path.
+        /// </summary>
+        private static string GetPathInsideMod(string relativePath, string modName)
+        {
+            if (modName.Length == 0)
+                return relativePath;
+
+            return relativePath[(modName.Length + 1)..];
+        }
+
+        /// <summary>
+        /// Which changes of the game folder a component takes. New game files also take links placed over vanilla files (a
+        /// mod replacing a game file); vanilla files that are still real files are never taken, whatever their timestamp or
+        /// size. Game configs take only new paths.
+        /// </summary>
+        private static bool IsInScope(GameFolderScope scope, SnapshotData baseline, string relativePath, FileMetadata change)
+        {
+            switch (scope)
+            {
+                case GameFolderScope.Changes:
+                    return true;
+
+                case GameFolderScope.Additions:
+                    return !baseline.Files.ContainsKey(relativePath) || change.IsLink;
+
+                default:
+                    return !baseline.Files.ContainsKey(relativePath);
+            }
+        }
+
+        private static string DescribeRelocation(RelocatedFile file)
+        {
+            if (file.OriginalMissing)
+                return "moved";
+
+            return "copy";
+        }
+
+        private static FileFingerprint WithHash(FileFingerprint file, IReadOnlyDictionary<string, string> hashes)
+        {
+            if (hashes.TryGetValue(file.RelativePath, out var hash))
+                return file with { Sha256 = hash };
+
+            return file;
+        }
+
+        private static UnitPlan CreateMonolithicUnit(BackupComponent component, string entryPrefix, string rootPath, string relativeDestination, List<SourceFile> files)
         {
             return new UnitPlan(
                 new BackupManifestUnit(component, MonolithicArchiveName, entryPrefix, rootPath, relativeDestination),
-                files.Select(file => new ArchiveFileItem(file.FullPath, entryPrefix + file.RelativePath)).ToList());
+                [.. files.Select(file => new ArchiveFileItem(file.FullPath, entryPrefix + file.RelativePath))]);
         }
 
         private static string GetTopLevelFolder(string relativePath)
         {
             var separatorIndex = relativePath.IndexOf('/');
 
-            return separatorIndex < 0 ? string.Empty : relativePath[..separatorIndex];
+            if (separatorIndex < 0)
+                return string.Empty;
+
+            return relativePath[..separatorIndex];
         }
 
-        private static async Task<LocatedManifest?> LoadLatestCompleteManifestAsync(
-            string gameDirectory,
-            BackupProfile profile,
-            CancellationToken cancellationToken)
+        private static async Task<LocatedManifest?> LoadLatestCompleteManifestAsync(string gameDirectory, BackupProfile profile, CancellationToken cancellationToken)
         {
             var latest = await BackupLocations.FindLatestCompleteManifestAsync(gameDirectory, profile, cancellationToken);
 
-            return latest is null ? null : new LocatedManifest(latest.Directory, latest.Manifest);
+            if (latest is null)
+                return null;
+
+            return new LocatedManifest(latest.Directory, latest.Manifest);
         }
 
         /// <summary>
@@ -1342,11 +1362,7 @@ namespace UniversalBackupTool.Service.Services.Backups
         /// awaiting Continue Backup are kept, abandoned ones (job discarded) are deleted because they cannot be restored.
         /// Folders without a manifest are never touched; an unreadable manifest keeps its folder and disables archive deletion.
         /// </summary>
-        private async Task CleanupRetainedBackupsAsync(
-            string currentBackupDirectory,
-            int maxPreservedBackups,
-            List<string> warnings,
-            CancellationToken cancellationToken)
+        private async Task CleanupRetainedBackupsAsync(string currentBackupDirectory, int maxPreservedBackups, List<string> warnings, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(warnings);
 
@@ -1365,8 +1381,8 @@ namespace UniversalBackupTool.Service.Services.Backups
             if (snapshotDirectories.Count <= maxPreservedBackups)
                 return;
 
-            var pausedSnapshots = await LoadPausedSnapshotDirectoriesAsync(warnings, cancellationToken);
-            var manifests = new List<LocatedManifest>();
+            var pausedSnapshots = await this.LoadPausedSnapshotDirectoriesAsync(warnings, cancellationToken);
+            List<LocatedManifest> manifests = [];
             var unreadable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var directory in snapshotDirectories)
@@ -1414,10 +1430,7 @@ namespace UniversalBackupTool.Service.Services.Backups
             foreach (var item in manifests.Where(item => !item.Manifest.IsComplete && IsPaused(item)))
                 retained.Add(item.Directory);
 
-            var toDelete = manifests
-                .Where(item => !retained.Contains(item.Directory))
-                .Select(item => item.Directory)
-                .ToList();
+            var toDelete = manifests.Where(item => !retained.Contains(item.Directory)).Select(item => item.Directory).ToList();
 
             if (toDelete.Count == 0)
                 return;
@@ -1487,7 +1500,7 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             try
             {
-                job = await _backupJobStateService.LoadAsync(_storagePathsProvider.GetPaths().ActiveBackupJobFilePath, cancellationToken);
+                job = await this.backupJobStateService.LoadAsync(this.storagePathsProvider.GetPaths().ActiveBackupJobFilePath, cancellationToken);
             }
             catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
             {
@@ -1532,28 +1545,34 @@ namespace UniversalBackupTool.Service.Services.Backups
         {
             // The custom path itself (folder or file) identifies the unit; older manifests only have the folder root,
             // which equals the custom path for folders, so their archives keep being reused.
-            var customRoot = unit.Component == BackupComponent.CustomFolders
-                ? Path.GetFullPath(string.IsNullOrEmpty(unit.CustomPath) ? unit.OriginalRootPath : unit.CustomPath)
-                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                : string.Empty;
+            var customRoot = string.Empty;
+
+            if (unit.Component == BackupComponent.CustomFolders)
+            {
+                var customPath = unit.CustomPath;
+
+                if (string.IsNullOrEmpty(customPath))
+                    customPath = unit.OriginalRootPath;
+
+                customRoot = Path.GetFullPath(customPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            }
 
             return $"{unit.Component}|{unit.RelativeDestination}|{customRoot}";
         }
 
         private static List<FileFingerprint> CollectFileMetadata(IReadOnlyList<ArchiveFileItem> files)
         {
-            return files.Select(file =>
+            return [.. files.Select(file =>
             {
                 var info = ResolveFileForMetadata(file.SourcePath);
+                var entryName = file.EntryName.Replace('\\', '/');
 
-                return new FileFingerprint(
-                    file.EntryName.Replace('\\', '/'),
-                    info.Exists ? info.Length : -1,
-                    info.Exists ? info.CreationTimeUtc.Ticks : -1,
-                    info.Exists ? info.LastWriteTimeUtc.Ticks : -1,
-                    info.Exists ? info.Attributes : 0,
-                    string.Empty);
-            }).OrderBy(file => file.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
+                // -1 marks a file that disappeared since the scan, so it never matches a previous fingerprint.
+                if (!info.Exists)
+                    return new FileFingerprint(entryName, -1, -1, -1, 0, string.Empty);
+
+                return new FileFingerprint(entryName, info.Length, info.CreationTimeUtc.Ticks, info.LastWriteTimeUtc.Ticks, info.Attributes, string.Empty);
+            }).OrderBy(file => file.RelativePath, StringComparer.OrdinalIgnoreCase)];
         }
 
         /// <summary>
@@ -1594,14 +1613,15 @@ namespace UniversalBackupTool.Service.Services.Backups
             if (IsSingleFileUnit(unit))
                 return [];
 
-            var root = unit.Component == BackupComponent.StagingFolders && unit.RelativeDestination.Length > 0
-                ? Path.Combine(unit.OriginalRootPath, unit.RelativeDestination)
-                : unit.OriginalRootPath;
+            var root = unit.OriginalRootPath;
+
+            if (unit.Component == BackupComponent.StagingFolders && unit.RelativeDestination.Length > 0)
+                root = Path.Combine(unit.OriginalRootPath, unit.RelativeDestination);
 
             if (!Directory.Exists(root))
                 return [];
 
-            var results = new List<DirectoryFingerprint>();
+            List<DirectoryFingerprint> results = [];
             var pending = new Stack<string>();
             pending.Push(root);
 
@@ -1622,7 +1642,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                 }
             }
 
-            return results.OrderBy(directory => directory.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
+            return [.. results.OrderBy(directory => directory.RelativePath, StringComparer.OrdinalIgnoreCase)];
         }
 
         private static bool FileMetadataMatches(IReadOnlyList<FileFingerprint> previous, IReadOnlyList<FileFingerprint> current)
@@ -1631,6 +1651,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                 return false;
 
             var previousByPath = previous.ToDictionary(file => file.RelativePath, StringComparer.OrdinalIgnoreCase);
+
             return current.All(file => previousByPath.TryGetValue(file.RelativePath, out var old)
                 && old.Length == file.Length
                 && old.CreationTimeUtcTicks == file.CreationTimeUtcTicks
@@ -1644,8 +1665,8 @@ namespace UniversalBackupTool.Service.Services.Backups
                 return false;
 
             var previousByPath = previous.ToDictionary(directory => directory.RelativePath, StringComparer.OrdinalIgnoreCase);
-            return current.All(directory => previousByPath.TryGetValue(directory.RelativePath, out var old)
-                && old.Attributes == directory.Attributes);
+
+            return current.All(directory => previousByPath.TryGetValue(directory.RelativePath, out var old) && old.Attributes == directory.Attributes);
         }
 
         private static bool FileContentsMatch(IReadOnlyList<FileFingerprint> previous, IReadOnlyList<FileFingerprint> current)
@@ -1654,24 +1675,25 @@ namespace UniversalBackupTool.Service.Services.Backups
                 return false;
 
             var previousByPath = previous.ToDictionary(file => file.RelativePath, StringComparer.OrdinalIgnoreCase);
+
             return current.All(file => file.Sha256.Length > 0
                 && previousByPath.TryGetValue(file.RelativePath, out var old)
                 && old.Sha256.Length > 0
                 && string.Equals(old.Sha256, file.Sha256, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static List<FileFingerprint> AttachHashes(
-            IReadOnlyList<FileFingerprint> metadata,
-            IReadOnlyList<ArchiveFileItem> files,
-            IReadOnlyDictionary<string, string> hashes)
+        private static List<FileFingerprint> AttachHashes(IReadOnlyList<FileFingerprint> metadata, IReadOnlyList<ArchiveFileItem> files, IReadOnlyDictionary<string, string> hashes)
         {
             var sourceByEntry = files.ToDictionary(file => file.EntryName.Replace('\\', '/'), file => file.SourcePath, StringComparer.OrdinalIgnoreCase);
-            return metadata.Select(file => file with
-            {
-                Sha256 = sourceByEntry.TryGetValue(file.RelativePath, out var sourcePath) && hashes.TryGetValue(sourcePath, out var hash)
-                    ? hash
-                    : string.Empty
-            }).ToList();
+            return [.. metadata.Select(file => file with { Sha256 = FindHash(sourceByEntry, hashes, file.RelativePath) })];
+        }
+
+        private static string FindHash(IReadOnlyDictionary<string, string> sourceByEntry, IReadOnlyDictionary<string, string> hashes, string entryName)
+        {
+            if (sourceByEntry.TryGetValue(entryName, out var sourcePath) && hashes.TryGetValue(sourcePath, out var hash))
+                return hash;
+
+            return string.Empty;
         }
 
         private static string ComputeUnitFingerprint(IReadOnlyList<FileFingerprint> files, IReadOnlyList<DirectoryFingerprint> directories)
@@ -1717,9 +1739,7 @@ namespace UniversalBackupTool.Service.Services.Backups
                 if (finalPath is null || !completedHashes.TryGetValue(finalPath, out var hashes))
                     return unit;
 
-                var files = unit.FileFingerprints.Select(file => hashes.TryGetValue(file.RelativePath, out var hash)
-                    ? file with { Sha256 = hash }
-                    : file).ToList();
+                var files = unit.FileFingerprints.Select(file => WithHash(file, hashes)).ToList();
 
                 return unit with
                 {
@@ -1770,7 +1790,11 @@ namespace UniversalBackupTool.Service.Services.Backups
             if (componentBytes <= settings.StoreComponentsLargerThanBytes)
                 return settings;
 
-            var name = VortexAppDataBackup.IsSharedBackup(profile.Id) ? VortexAppDataBackup.DisplayName : $"{profile.GameName} ({BackupLocations.GetComponentFolderName(component)})";
+            var name = $"{profile.GameName} ({BackupLocations.GetComponentFolderName(component)})";
+
+            if (VortexAppDataBackup.IsSharedBackup(profile.Id))
+                name = VortexAppDataBackup.DisplayName;
+
             warnings.Add(FormattableString.Invariant(
                 $"{name}: {componentBytes / 1073741824.0:0.0} GB is above the {settings.StoreComponentsLargerThanBytes / 1073741824.0:0.##} GB limit in Settings, so new archives were stored without compression."));
 
@@ -1841,13 +1865,12 @@ namespace UniversalBackupTool.Service.Services.Backups
         {
             ArgumentNullException.ThrowIfNull(unit);
 
-            var baseName = unit.Component switch
-            {
-                BackupComponent.StagingFolders => string.IsNullOrWhiteSpace(unit.RelativeDestination)
-                    ? RootFilesArchiveName
-                    : unit.RelativeDestination,
-                _ => Path.GetFileNameWithoutExtension(unit.ArchiveFile)
-            };
+            var baseName = Path.GetFileNameWithoutExtension(unit.ArchiveFile);
+
+            if (unit.Component == BackupComponent.StagingFolders && string.IsNullOrWhiteSpace(unit.RelativeDestination))
+                baseName = RootFilesArchiveName;
+            else if (unit.Component == BackupComponent.StagingFolders)
+                baseName = unit.RelativeDestination;
 
             return TruncateArchiveNamePrefix(SanitizeFileName(baseName));
         }
@@ -1869,7 +1892,10 @@ namespace UniversalBackupTool.Service.Services.Backups
 
             var truncated = name[..length].TrimEnd(' ', '.', ',', '-', '_');
 
-            return truncated.Length == 0 ? "unnamed" : truncated;
+            if (truncated.Length == 0)
+                return "unnamed";
+
+            return truncated;
         }
 
         private static long GetLength(string path)
@@ -1906,121 +1932,6 @@ namespace UniversalBackupTool.Service.Services.Backups
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-            }
-        }
-
-        private sealed record SourceFile(string FullPath, string RelativePath);
-
-        /// <summary>
-        /// A full game backup did not start for one game. Its old archive is untouched and the run goes on with the next.
-        /// </summary>
-        private sealed class FullGameBackupStoppedException(string message) : Exception(message);
-
-        /// <summary>
-        /// Prefixes progress phases of nested work (such as the snapshot content check) with the profile and component.
-        /// </summary>
-        private sealed class PrefixedProgress(string prefix, IProgress<BackupProgress> inner) : IProgress<BackupProgress>
-        {
-            public static IProgress<BackupProgress>? Wrap(string prefix, IProgress<BackupProgress>? inner) =>
-                inner is null ? null : new PrefixedProgress(prefix, inner);
-
-            public void Report(BackupProgress value) => inner.Report(value with { Phase = $"{prefix}: {value.Phase}" });
-        }
-
-        /// <summary>
-        /// Counts what the ignore list skips, so each backup can report it (with a few examples) in Output.
-        /// </summary>
-        private sealed class CountingIgnoreFilter(IIgnoreFilter inner) : IIgnoreFilter
-        {
-            private const int MaxExamples = 5;
-
-            private readonly List<string> _examples = [];
-
-            public int IgnoredCount { get; private set; }
-
-            public IReadOnlyList<string> Examples => _examples;
-
-            public bool IsIgnored(string relativePath)
-            {
-                if (!inner.IsIgnored(relativePath))
-                    return false;
-
-                IgnoredCount++;
-
-                if (_examples.Count < MaxExamples)
-                    _examples.Add(relativePath);
-
-                return true;
-            }
-        }
-
-        private sealed record LocatedManifest(string Directory, BackupManifest Manifest);
-
-        private sealed record FailedArchiveGroup(string ArchivePath, List<FailedBackupFile> Files);
-
-        private sealed record UnitPlan(BackupManifestUnit Manifest, List<ArchiveFileItem> Files);
-
-        private sealed record ArchivePlan(
-            UnitPlan Unit,
-            List<FileFingerprint> Files,
-            List<DirectoryFingerprint> Directories,
-            BackupManifestUnit? PreviousUnit,
-            string ArchiveRelativePath,
-            string FinalArchivePath,
-            string ArchiveRootRelativePath,
-            bool IsPreviousReuse);
-
-        private sealed class ProgressTracker : IProgress<ArchiveProgress>
-        {
-            private readonly string _phase;
-            private readonly long _totalBytes;
-            private readonly int _totalFiles;
-            private readonly IProgress<BackupProgress>? _target;
-            private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
-
-            private long _bytes;
-            private int _files;
-            private long _lastReportMilliseconds = -1000;
-            private string? _current;
-
-            public ProgressTracker(string phase, long totalBytes, int totalFiles, IProgress<BackupProgress>? target)
-            {
-                _phase = phase;
-                _totalBytes = totalBytes;
-                _totalFiles = totalFiles;
-                _target = target;
-
-                Report();
-            }
-
-            // Several archives are written at the same time and all report here.
-            private readonly Lock _gate = new();
-
-            public void Report(ArchiveProgress value)
-            {
-                lock (_gate)
-                {
-                    _bytes += value.BytesDelta;
-                    _current = value.CurrentFile;
-
-                    if (value.FileCompleted)
-                        _files++;
-
-                    // Large files report per buffer and many archives report at once, so throttle to keep the UI responsive.
-                    if (_stopwatch.ElapsedMilliseconds - _lastReportMilliseconds >= 100)
-                        Report();
-                }
-            }
-
-            public void Finish()
-            {
-                _target?.Report(new BackupProgress(_phase, null, _totalBytes, _totalBytes, _totalFiles, _totalFiles));
-            }
-
-            private void Report()
-            {
-                _lastReportMilliseconds = _stopwatch.ElapsedMilliseconds;
-                _target?.Report(new BackupProgress(_phase, _current, _bytes, _totalBytes, _files, _totalFiles));
             }
         }
     }

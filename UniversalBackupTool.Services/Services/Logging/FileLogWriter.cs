@@ -1,7 +1,7 @@
 using System.Text;
 
 using UniversalBackupTool.Interface.Interfaces.Logging;
-using UniversalBackupTool.Interfaces.Storage;
+using UniversalBackupTool.Interface.Interfaces.Storage;
 using UniversalBackupTool.Model.Models.Operations;
 
 namespace UniversalBackupTool.Service.Services.Logging
@@ -14,7 +14,7 @@ namespace UniversalBackupTool.Service.Services.Logging
     /// The file is never kept open, so it can be read while the application runs.
     /// Logging problems are swallowed so they can never break an operation.
     /// </summary>
-    public sealed class FileLogWriter : ILogFileWriter, IDisposable
+    public class FileLogWriter : ILogFileWriter, IDisposable
     {
         public const int RetentionDays = 30;
 
@@ -22,18 +22,18 @@ namespace UniversalBackupTool.Service.Services.Logging
         private const string LogExtension = ".log";
         private const string LegacyLogExtension = ".txt";
 
-        private readonly object _gate = new();
-        private readonly List<(DateTime Timestamp, string Text)> _pending = [];
-        private readonly Timer _flushTimer;
+        private readonly object gate = new();
+        private readonly List<(DateTime Timestamp, string Text)> pending = [];
+        private readonly Timer flushTimer;
 
-        private int _pendingCharacters;
-        private bool _cleanedUp;
+        private int pendingCharacters;
+        private bool cleanedUp;
 
         public FileLogWriter(IAppStoragePathsProvider storagePathsProvider)
         {
             ArgumentNullException.ThrowIfNull(storagePathsProvider);
-            LogsDirectory = storagePathsProvider.GetPaths().LogsDirectory;
-            _flushTimer = new Timer(_ => Flush(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            this.LogsDirectory = storagePathsProvider.GetPaths().LogsDirectory;
+            this.flushTimer = new Timer(_ => this.Flush(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         }
 
         public string LogsDirectory { get; }
@@ -41,7 +41,7 @@ namespace UniversalBackupTool.Service.Services.Logging
         public void Append(OutputEntry entry)
         {
             ArgumentNullException.ThrowIfNull(entry);
-            Write(entry.Timestamp, $"[{entry.Timestamp:HH:mm:ss}] {entry.Severity.ToString().ToUpperInvariant(),-7} {entry.Message}", flushNow: true);
+            this.Write(entry.Timestamp, $"[{entry.Timestamp:HH:mm:ss}] {entry.Severity.ToString().ToUpperInvariant(),-7} {entry.Message}", flushNow: true);
         }
 
         public void AppendException(string context, Exception exception)
@@ -49,12 +49,9 @@ namespace UniversalBackupTool.Service.Services.Logging
             ArgumentNullException.ThrowIfNull(exception);
 
             var now = DateTime.Now;
-            var text = new StringBuilder()
-                .Append('[').Append(now.ToString("HH:mm:ss")).Append("] EXCEPTION ").AppendLine(context)
-                .Append(exception)
-                .ToString();
+            var text = new StringBuilder().Append('[').Append(now.ToString("HH:mm:ss")).Append("] EXCEPTION ").AppendLine(context).Append(exception).ToString();
 
-            Write(now, text, flushNow: true);
+            this.Write(now, text, flushNow: true);
         }
 
         public void AppendDetail(string message)
@@ -63,32 +60,41 @@ namespace UniversalBackupTool.Service.Services.Logging
                 return;
 
             var now = DateTime.Now;
-            Write(now, $"[{now:yyyy-MM-dd HH:mm:ss.fff}] {message}", flushNow: false);
+            this.Write(now, $"[{now:yyyy-MM-dd HH:mm:ss.fff}] {message}", flushNow: false);
         }
 
         public void Flush()
         {
-            lock (_gate)
-                FlushPending();
+            lock (this.gate)
+                this.FlushPending();
         }
 
         public void Dispose()
         {
-            _flushTimer.Dispose();
-            Flush();
+            this.Dispose(true);
+            GC.SuppressFinalize(this);
         }
 
-        public string GetLogPath(DateTime timestamp) => Path.Combine(LogsDirectory, $"log_{timestamp:yyyy-MM-dd}{LogExtension}");
+        public string GetLogPath(DateTime timestamp) => Path.Combine(this.LogsDirectory, $"log_{timestamp:yyyy-MM-dd}{LogExtension}");
+
+        protected virtual void Dispose(bool disposing)
+        {
+            if (!disposing)
+                return;
+
+            this.flushTimer.Dispose();
+            this.Flush();
+        }
 
         private void Write(DateTime timestamp, string text, bool flushNow)
         {
-            lock (_gate)
+            lock (this.gate)
             {
-                _pending.Add((timestamp, text));
-                _pendingCharacters += text.Length;
+                this.pending.Add((timestamp, text));
+                this.pendingCharacters += text.Length;
 
-                if (flushNow || _pendingCharacters >= MaxBufferedCharacters)
-                    FlushPending();
+                if (flushNow || this.pendingCharacters >= MaxBufferedCharacters)
+                    this.FlushPending();
             }
         }
 
@@ -97,28 +103,28 @@ namespace UniversalBackupTool.Service.Services.Logging
         /// </summary>
         private void FlushPending()
         {
-            if (_pending.Count == 0)
+            if (this.pending.Count == 0)
                 return;
 
             try
             {
-                Directory.CreateDirectory(LogsDirectory);
+                Directory.CreateDirectory(this.LogsDirectory);
 
-                if (!_cleanedUp)
+                if (!this.cleanedUp)
                 {
-                    _cleanedUp = true;
-                    RenameLegacyLogs();
-                    DeleteExpiredLogs(DateTime.Now);
+                    this.cleanedUp = true;
+                    this.RenameLegacyLogs();
+                    this.DeleteExpiredLogs(DateTime.Now);
                 }
 
-                foreach (var day in _pending.GroupBy(line => line.Timestamp.Date))
+                foreach (var day in this.pending.GroupBy(line => line.Timestamp.Date))
                 {
                     var builder = new StringBuilder();
 
                     foreach (var line in day)
                         builder.AppendLine(line.Text);
 
-                    File.AppendAllText(GetLogPath(day.Key), builder.ToString(), Encoding.UTF8);
+                    File.AppendAllText(this.GetLogPath(day.Key), builder.ToString(), Encoding.UTF8);
                 }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -127,8 +133,8 @@ namespace UniversalBackupTool.Service.Services.Logging
             }
             finally
             {
-                _pending.Clear();
-                _pendingCharacters = 0;
+                this.pending.Clear();
+                this.pendingCharacters = 0;
             }
         }
 
@@ -138,7 +144,7 @@ namespace UniversalBackupTool.Service.Services.Logging
         /// </summary>
         private void RenameLegacyLogs()
         {
-            foreach (var file in new DirectoryInfo(LogsDirectory).EnumerateFiles($"log_*{LegacyLogExtension}").ToList())
+            foreach (var file in new DirectoryInfo(this.LogsDirectory).EnumerateFiles($"log_*{LegacyLogExtension}").ToList())
             {
                 try
                 {
@@ -156,7 +162,7 @@ namespace UniversalBackupTool.Service.Services.Logging
         private void DeleteExpiredLogs(DateTime now)
         {
             var cutoff = now.Date.AddDays(-RetentionDays);
-            var directory = new DirectoryInfo(LogsDirectory);
+            var directory = new DirectoryInfo(this.LogsDirectory);
 
             foreach (var file in directory.EnumerateFiles($"log_*{LogExtension}").Concat(directory.EnumerateFiles($"log_*{LegacyLogExtension}")))
             {

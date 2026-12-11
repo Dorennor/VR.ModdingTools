@@ -1,18 +1,14 @@
 using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.Snapshots;
 
-namespace UniversalBackupTool.Interfaces.Snapshots
+namespace UniversalBackupTool.Interface.Interfaces.Snapshots
 {
     public interface ISnapshotService
     {
         /// <summary>
         /// Records every entry of the folder, with a SHA-256 and a file version (where it has one) for each regular file.
         /// </summary>
-        Task<SnapshotData> CreateSnapshotAsync(
-            Guid profileId,
-            string rootPath,
-            CancellationToken cancellationToken = default,
-            IProgress<BackupProgress>? progress = null);
+        Task<SnapshotData> CreateSnapshotAsync(Guid profileId, string rootPath, CancellationToken cancellationToken = default, IProgress<BackupProgress>? progress = null);
 
         /// <summary>
         /// New, modified and deleted entries, judged by metadata only (size, times, kind).

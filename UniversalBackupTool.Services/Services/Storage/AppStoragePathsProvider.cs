@@ -1,11 +1,11 @@
-using UniversalBackupTool.Interfaces.Storage;
+using UniversalBackupTool.Interface.Interfaces.Storage;
 using UniversalBackupTool.Model.Models.Storage;
 
 namespace UniversalBackupTool.Service.Services.Storage
 {
-    public sealed class AppStoragePathsProvider : IAppStoragePathsProvider
+    public class AppStoragePathsProvider : IAppStoragePathsProvider
     {
-        private readonly AppStoragePaths _paths;
+        private readonly AppStoragePaths paths;
 
         public AppStoragePathsProvider() : this(AppContext.BaseDirectory)
         {
@@ -13,9 +13,9 @@ namespace UniversalBackupTool.Service.Services.Storage
 
         public AppStoragePathsProvider(string baseDirectory)
         {
-            _paths = new AppStoragePaths(baseDirectory);
+            this.paths = new AppStoragePaths(baseDirectory);
         }
 
-        public AppStoragePaths GetPaths() => _paths;
+        public AppStoragePaths GetPaths() => this.paths;
     }
 }

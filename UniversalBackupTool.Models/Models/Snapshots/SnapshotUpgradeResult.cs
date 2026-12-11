@@ -11,12 +11,5 @@ namespace UniversalBackupTool.Model.Models.Snapshots
     /// <param name="CannotProve">Entries without a hash whose file has other timestamps, so nothing proves it is still the vanilla file.</param>
     /// <param name="Unreadable">Files that could not be read now (in use, access denied).</param>
     /// <param name="Different">Paths of the files whose size or content differs from the snapshot.</param>
-    public sealed record SnapshotUpgradeResult(
-        int Upgraded,
-        int AlreadyComplete,
-        int Missing,
-        int Links,
-        int CannotProve,
-        int Unreadable,
-        IReadOnlyList<string> Different);
+    public record SnapshotUpgradeResult(int Upgraded, int AlreadyComplete, int Missing, int Links, int CannotProve, int Unreadable, IReadOnlyList<string> Different);
 }

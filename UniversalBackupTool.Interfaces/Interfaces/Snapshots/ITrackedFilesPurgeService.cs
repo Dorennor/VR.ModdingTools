@@ -2,7 +2,7 @@ using UniversalBackupTool.Model.Models.Backups;
 using UniversalBackupTool.Model.Models.Profiles;
 using UniversalBackupTool.Model.Models.Snapshots;
 
-namespace UniversalBackupTool.Interfaces.Snapshots
+namespace UniversalBackupTool.Interface.Interfaces.Snapshots
 {
     /// <summary>
     /// Purge for a game folder whose vanilla snapshot no longer matches (the game was updated): removes the files the

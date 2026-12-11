@@ -1,13 +1,13 @@
 using System.Text.RegularExpressions;
 
 using UniversalBackupTool.Interface.Interfaces.Profiles;
-using UniversalBackupTool.Interfaces.Snapshots;
-using UniversalBackupTool.Interfaces.Storage;
+using UniversalBackupTool.Interface.Interfaces.Snapshots;
+using UniversalBackupTool.Interface.Interfaces.Storage;
 using UniversalBackupTool.Model.Models.Profiles;
 
 namespace UniversalBackupTool.Service.Services.Profiles
 {
-    public sealed class GamePresenceService : IGamePresenceService
+    public class GamePresenceService : IGamePresenceService
     {
         /// <summary>
         /// Below this share of the vanilla snapshot's bytes the folder no longer counts as the game. Deliberately generous:
@@ -40,23 +40,20 @@ namespace UniversalBackupTool.Service.Services.Profiles
             ReturnSpecialDirectories = false
         };
 
-        private readonly ISnapshotStore _snapshotStore;
-        private readonly IAppStoragePathsProvider _storagePathsProvider;
+        private readonly ISnapshotStore snapshotStore;
+        private readonly IAppStoragePathsProvider storagePathsProvider;
 
         public GamePresenceService(ISnapshotStore snapshotStore, IAppStoragePathsProvider storagePathsProvider)
         {
-            _snapshotStore = snapshotStore ?? throw new ArgumentNullException(nameof(snapshotStore));
-            _storagePathsProvider = storagePathsProvider ?? throw new ArgumentNullException(nameof(storagePathsProvider));
+            this.snapshotStore = snapshotStore ?? throw new ArgumentNullException(nameof(snapshotStore));
+            this.storagePathsProvider = storagePathsProvider ?? throw new ArgumentNullException(nameof(storagePathsProvider));
         }
 
         public GamePresence CheckFoldersExist(BackupProfile profile)
         {
             ArgumentNullException.ThrowIfNull(profile);
 
-            return CreatePresence(
-                profile,
-                GetGameFolder(profile) is { } game && Directory.Exists(game),
-                GetStagingFolder(profile) is { } staging && Directory.Exists(staging));
+            return CreatePresence(profile, GetGameFolder(profile) is { } game && Directory.Exists(game), GetStagingFolder(profile) is { } staging && Directory.Exists(staging));
         }
 
         public Task<IReadOnlyList<GamePresence>> CheckAsync(IReadOnlyCollection<BackupProfile> profiles)
@@ -72,10 +69,7 @@ namespace UniversalBackupTool.Service.Services.Profiles
                 {
                     var staging = GetStagingFolder(profile);
 
-                    results.Add(CreatePresence(
-                        profile,
-                        await IsGameInstalledAsync(profile, steamLibraries),
-                        staging is not null && HasAnyFile(staging)));
+                    results.Add(CreatePresence(profile, await this.IsGameInstalledAsync(profile, steamLibraries), staging is not null && HasAnyFile(staging)));
                 }
 
                 return results;
@@ -92,12 +86,7 @@ namespace UniversalBackupTool.Service.Services.Profiles
             var hasCustomPaths = customPaths.Any(path => Directory.Exists(path) || File.Exists(path));
             var hasOwnFolders = GetGameFolder(profile) is not null || GetStagingFolder(profile) is not null;
 
-            return new GamePresence(
-                profile.Id,
-                hasGameFolder || (!hasOwnFolders && (customPaths.Count == 0 || hasCustomPaths)),
-                hasGameFolder,
-                hasStaging,
-                hasCustomPaths);
+            return new GamePresence(profile.Id, hasGameFolder || (!hasOwnFolders && (customPaths.Count == 0 || hasCustomPaths)), hasGameFolder, hasStaging, hasCustomPaths);
         }
 
         private async Task<bool> IsGameInstalledAsync(BackupProfile profile, Dictionary<string, HashSet<string>> steamLibraries)
@@ -108,7 +97,7 @@ namespace UniversalBackupTool.Service.Services.Profiles
             if (IsListedBySteam(folder, steamLibraries))
                 return true;
 
-            return await HasSnapshotContentAsync(profile, folder) ?? HasGameData(folder);
+            return await this.HasSnapshotContentAsync(profile, folder) ?? HasGameData(folder);
         }
 
         /// <summary>
@@ -166,7 +155,7 @@ namespace UniversalBackupTool.Service.Services.Profiles
         {
             try
             {
-                var snapshot = await _snapshotStore.LoadAsync(_storagePathsProvider.GetPaths().SnapshotsDirectory, profile.Id);
+                var snapshot = await this.snapshotStore.LoadAsync(this.storagePathsProvider.GetPaths().SnapshotsDirectory, profile.Id);
                 var files = snapshot?.Data.Files.Values.Where(file => !file.IsLink && file.SizeBytes > 0).OrderByDescending(file => file.SizeBytes).ToList();
 
                 if (files is null or { Count: 0 })
@@ -230,9 +219,20 @@ namespace UniversalBackupTool.Service.Services.Profiles
 
         private static string? GetGameFolder(BackupProfile profile) => NormalizeFolder(profile.GameRootPath);
 
-        private static string? GetStagingFolder(BackupProfile profile) => profile.UsesVortex ? NormalizeFolder(profile.VortexStagingPath) : null;
+        private static string? GetStagingFolder(BackupProfile profile)
+        {
+            if (!profile.UsesVortex)
+                return null;
 
-        private static string? NormalizeFolder(string? path) =>
-            string.IsNullOrWhiteSpace(path) ? null : Path.TrimEndingDirectorySeparator(path.Trim());
+            return NormalizeFolder(profile.VortexStagingPath);
+        }
+
+        private static string? NormalizeFolder(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+
+            return Path.TrimEndingDirectorySeparator(path.Trim());
+        }
     }
 }

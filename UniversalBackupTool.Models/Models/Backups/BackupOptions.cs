@@ -19,11 +19,11 @@ namespace UniversalBackupTool.Model.Models.Backups
         /// </summary>
         public IReadOnlyDictionary<Guid, GamePresence>? RestrictedGames { get; init; }
 
-        public bool HasAnyComponent => UsesBackupDestination || IncludeFullGame;
+        public bool HasAnyComponent => this.UsesBackupDestination || this.IncludeFullGame;
 
         /// <summary>
         /// Whether anything goes to the backup destination. A full game backup only writes to the profile's export folder.
         /// </summary>
-        public bool UsesBackupDestination => IncludeStaging || IncludeGameConfigs || IncludeGameAdditions || IncludeGameChanges || IncludeVortexAppData || IncludeCustomFolders;
+        public bool UsesBackupDestination => this.IncludeStaging || this.IncludeGameConfigs || this.IncludeGameAdditions || this.IncludeGameChanges || this.IncludeVortexAppData || this.IncludeCustomFolders;
     }
 }

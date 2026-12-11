@@ -11,11 +11,11 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Base
 
         protected BasicViewModel(IOperationOutputService output, IOperationCoordinator coordinator)
         {
-            Output = output ?? throw new ArgumentNullException(nameof(output));
-            Coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
+            this.Output = output ?? throw new ArgumentNullException(nameof(output));
+            this.Coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
 
             // ViewModels are singletons, so this subscription lives as long as the coordinator.
-            Coordinator.StateChanged += (_, _) => OnPropertyChanged(nameof(CanStartOperation));
+            this.Coordinator.StateChanged += (_, _) => this.OnPropertyChanged(nameof(this.CanStartOperation));
         }
 
         protected IOperationOutputService Output { get; }
@@ -25,38 +25,38 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Base
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsIdle))]
         [NotifyPropertyChangedFor(nameof(CanStartOperation))]
-        private bool _isBusy;
+        public partial bool IsBusy { get; set; }
 
         /// <summary>
         /// True when this page is not doing anything.
         /// </summary>
-        public bool IsIdle => !IsBusy;
+        public bool IsIdle => !this.IsBusy;
 
         /// <summary>
         /// True when this page is idle and no long-running operation is running anywhere in the application.
         /// </summary>
-        public bool CanStartOperation => !IsBusy && !Coordinator.IsOperationRunning;
+        public bool CanStartOperation => !this.IsBusy && !this.Coordinator.IsOperationRunning;
 
-        protected void ReportInfo(string message) => Output.Write(message, OutputSeverity.Info);
+        protected void ReportInfo(string message) => this.Output.Write(message, OutputSeverity.Info);
 
-        protected void ReportSuccess(string message) => Output.Write(message, OutputSeverity.Success);
+        protected void ReportSuccess(string message) => this.Output.Write(message, OutputSeverity.Success);
 
-        protected void ReportWarning(string message) => Output.Write(message, OutputSeverity.Warning);
+        protected void ReportWarning(string message) => this.Output.Write(message, OutputSeverity.Warning);
 
-        protected void ReportError(string message) => Output.Write(message, OutputSeverity.Error);
+        protected void ReportError(string message) => this.Output.Write(message, OutputSeverity.Error);
 
         /// <summary>
         /// Writes a warning with the first paths of a list of files an operation could not process.
         /// </summary>
         protected void ReportFailedFiles(IReadOnlyList<string> paths, string description)
         {
-            ReportWarning($"{paths.Count:N0} {description}:");
+            this.ReportWarning($"{paths.Count:N0} {description}:");
 
             foreach (var path in paths.Take(MaxListedPaths))
-                ReportWarning("    " + path);
+                this.ReportWarning("    " + path);
 
             if (paths.Count > MaxListedPaths)
-                ReportWarning($"    ... and {paths.Count - MaxListedPaths:N0} more.");
+                this.ReportWarning($"    ... and {paths.Count - MaxListedPaths:N0} more.");
         }
 
         /// <summary>
@@ -66,10 +66,10 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Base
         {
             ArgumentNullException.ThrowIfNull(action);
 
-            if (IsBusy)
+            if (this.IsBusy)
                 return;
 
-            IsBusy = true;
+            this.IsBusy = true;
 
             try
             {
@@ -80,11 +80,11 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Base
             }
             catch (Exception exception)
             {
-                ReportError(exception.Message);
+                this.ReportError(exception.Message);
             }
             finally
             {
-                IsBusy = false;
+                this.IsBusy = false;
             }
         }
 
@@ -98,17 +98,17 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Base
             ArgumentException.ThrowIfNullOrWhiteSpace(operationName);
             ArgumentNullException.ThrowIfNull(operation);
 
-            return RunBusyAsync(async () =>
+            return this.RunBusyAsync(async () =>
             {
-                using var scope = Coordinator.TryBegin(operationName);
+                using var scope = this.Coordinator.TryBegin(operationName);
 
                 if (scope is null)
                 {
-                    ReportError($"{operationName} cannot start while \"{Coordinator.CurrentOperationName}\" is running.");
+                    this.ReportError($"{operationName} cannot start while \"{this.Coordinator.CurrentOperationName}\" is running.");
                     return;
                 }
 
-                ReportInfo($"{operationName} started.");
+                this.ReportInfo($"{operationName} started.");
 
                 try
                 {
@@ -116,11 +116,11 @@ namespace UniversalBackupTool.ViewModel.ViewModels.Base
                 }
                 catch (OperationCanceledException)
                 {
-                    ReportWarning($"{operationName} was cancelled.");
+                    this.ReportWarning($"{operationName} was cancelled.");
                 }
                 catch (Exception exception)
                 {
-                    ReportError($"{operationName} failed: {exception.Message}");
+                    this.ReportError($"{operationName} failed: {exception.Message}");
                 }
             });
         }
